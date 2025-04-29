@@ -170,6 +170,7 @@ def test_assemble_eigensystem_properties(
 
     assert M_v_block is not None
     assert M_v == M_v_block
+    # Note that M_v has been tested to be SPD in `test_mass_matrix_positive_definite`
 
 
 def test_assemble_neumann_rhs_format(
