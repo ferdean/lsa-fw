@@ -7,11 +7,13 @@ from copy import deepcopy
 from enum import Enum, auto
 from pathlib import Path
 from typing import TypeAlias, overload
+from scipy.io import mmwrite, mmread
 
 import numpy as np
 from basix import ElementFamily as DolfinxElementFamily
 from dolfinx.mesh import Mesh, MeshTags
 from petsc4py import PETSc
+from mpi4py import MPI
 from scipy import sparse
 from ufl import Measure  # type: ignore[import-untyped]
 
@@ -135,6 +137,12 @@ class iPETScMatrix:
         mat = PETSc.Mat().createNest(blocks, comm=comm)
         mat.assemble()
         return cls(mat)
+
+    @classmethod
+    def from_path(cls, path: Path, comm: PETSc.Comm = MPI.COMM_WORLD) -> iPETScMatrix:
+        """Load a MatrixMarket file via SciPy and wrap it as an iPETScMatrix."""
+        sp = mmread(str(path)).tocsr()
+        return cls.from_matrix(sp, comm=comm)
 
     @classmethod
     def zeros(
@@ -593,11 +601,11 @@ class iPETScMatrix:
 
     def export(self, path: Path) -> None:
         """Export the matrix to a binary file."""
-        viewer = PETSc.Viewer().createBinary(
-            str(path), mode=PETSc.Viewer.Mode.WRITE, comm=self.comm
-        )
-        self.raw.view(viewer)
-        viewer.destroy()
+        # Note to self -> this is not parallel-friendly
+        # But the original viewer-based implementation did not allow for data transfer between real
+        # and complex build, so probably is best to have both
+        sp = self.as_scipy_array()
+        mmwrite(str(path), sp)
 
 
 class iPETScVector:
@@ -643,6 +651,18 @@ class iPETScVector:
         """Create a sequential (non-parallel) vector of the given size."""
         vec = PETSc.Vec().createSeq(size, comm=comm)
         vec.setFromOptions()
+        return cls(vec)
+
+    @classmethod
+    def from_file(cls, path: Path, comm: PETSc.Comm = PETSc.COMM_WORLD) -> iPETScVector:
+        """Load a vector from a PETSc binary file."""
+        viewer = PETSc.Viewer().createBinary(
+            str(path), mode=PETSc.Viewer.Mode.READ, comm=comm
+        )
+        vec = PETSc.Vec().create(comm=comm)
+        vec.load(viewer)
+        vec.assemble()
+        viewer.destroy()
         return cls(vec)
 
     def __add__(self, other: object) -> iPETScVector:

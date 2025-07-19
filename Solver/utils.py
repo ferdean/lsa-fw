@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from enum import Enum, StrEnum, auto
 from typing import Iterator, TypeAlias
 
@@ -10,6 +11,9 @@ from petsc4py import PETSc
 from slepc4py import SLEPc
 
 from FEM.utils import iComplexPETScVector, iPETScMatrix, iPETScVector
+from lib.loggingutils import log_rank
+
+logger = logging.getLogger(__name__)
 
 Scalar: TypeAlias = PETSc.ScalarType
 """Alias for the base numeric type used throughout the framework (float or complex).
@@ -197,6 +201,23 @@ class iEpsSolver:
     def raw(self) -> SLEPc.EPS:
         """Access the underlying EPS object."""
         return self._eps
+
+    def _monitor(
+        eps: SLEPc.EPS,
+        its: int,
+        nconv: int,
+        eigr: np.ndarray,
+        eigi: np.ndarray,
+        errest: np.ndarray,
+        _: int,
+    ) -> None:
+        msg = (
+            f"[EPS] it={its:3d}  "
+            f"converged={nconv:2d}  "
+            f"eigenval={eigr[nconv-1]:.6g}{'+' if eigi[nconv-1] else ''}{eigi[nconv-1]:.6g}j  "
+            f"err={errest[nconv-1]:.2e}"
+        )
+        log_rank(logger, logging.DEBUG, msg)
 
     def set_operators(self, A: iPETScMatrix, M: iPETScMatrix | None = None) -> None:
         """Set the matrix operators for the generalized eigenproblem Ax = λMx."""
