@@ -1,7 +1,11 @@
 {
   "name": "fenicsx-dev",
   "build": {
-    "dockerfile": "../Dockerfile"
+    "dockerfile": "../Dockerfile",
+    "args": {
+      "FENICS_VARIANT": "real",
+      "PETSC_ARCH": "linux-gnu-real64-32"
+    }
   },
   "customizations": {
     "vscode": {
