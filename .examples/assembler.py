@@ -56,16 +56,21 @@ bcs_perturbation_cfg = load_bc_config(_CFG_DIR / "bcs_perturbation.toml")
 
 # Get (or create) mesh
 try:
-    mesher = Mesher.from_file(
-        _CASE_DIR / "mesh" / "mesh.xdmf", Shape.CUSTOM_XDMF, gdim=2
-    )
+    mesher = Mesher.from_file(_CASE_DIR / "mesh" / "mesh.xdmf", gdim=2)
 except (ValueError, RuntimeError):
     mesher = Mesher.from_geometry(Geometry.CYLINDER_FLOW, cylinder_cfg)
     mesher.mark_boundary_facets(facet_cfg)
-    mesher.export(_CASE_DIR / "mesh" / "mesh.xdmf", Format.XDMF)
+    mesher.export(_CASE_DIR / "mesh" / "mesh.xdmf")
 
 if __show_plots:
-    plot_mesh(mesher.mesh, tags=mesher.facet_tags)
+    from Meshing.plot import PlotMode
+
+    plot_mesh(
+        mesher.mesh,
+        tags=mesher.facet_tags,
+        mode=PlotMode.STATIC,
+        screenshot_path=Path("tagged.svg"),
+    )
 
 # Define function spaces
 spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)

@@ -42,8 +42,8 @@ class BoundaryConditionType(StrEnum):
         """Get boundary condition type from a string."""
         try:
             return cls(value.lower().strip().replace(" ", "_"))
-        except KeyError:
-            raise ValueError(f"No type found for {value}.")
+        except (KeyError, ValueError) as e:
+            raise ValueError(f"No type found for {value}.") from e
 
 
 @dataclass(frozen=True)
@@ -110,10 +110,10 @@ def define_bcs(
     vel_subspace = spaces.mixed.sub(0)
     pres_subspace = spaces.mixed.sub(1)
 
-    velocity_bcs: list[int, dfem.DirichletBC] = []
-    pressure_bcs: list[int, dfem.DirichletBC] = []
-    velocity_neumann: list[int, dfem.Constant] = []
-    pressure_neumann: list[int, dfem.Constant] = []
+    velocity_bcs: list[tuple[int, dfem.DirichletBC]] = []
+    pressure_bcs: list[tuple[int, dfem.DirichletBC]] = []
+    velocity_neumann: list[tuple[int, dfem.Constant]] = []
+    pressure_neumann: list[tuple[int, dfem.Constant]] = []
     robin_data: list[tuple[int, dfem.Constant, ufl.ExternalOperator]] = []
     velocity_periodic_map: list[dict[int, int]] = []
     pressure_periodic_map: list[dict[int, int]] = []
@@ -214,16 +214,7 @@ def compute_periodic_dof_pairs(
 ) -> dict[int, int]:
     """Identify periodic DOF pairs between 'from' and 'to' tagged boundary facets.
 
-    Args:
-        V: Function space on the mesh.
-        facet_tags: MeshTags marking boundary facets (dim = mesh.topology.dim - 1).
-        from_marker: integer tag value for the source boundary facets.
-        to_marker: integer tag value for the target boundary facets.
-        facet_dim: topological dimension of facets (defaults to mesh.topology.dim - 1).
-        tolerance: maximum distance for matching DOF coordinates.
-
-    Returns:
-        A dict mapping each target DOF index to its corresponding source DOF index.
+    Returns a dict mapping each target DOF index to its corresponding source DOF index.
     """
     mesh = mesher.mesh
     facet_dim = facet_dim or mesh.topology.dim - 1
@@ -267,7 +258,7 @@ def compute_periodic_dof_pairs(
 def apply_periodic_constraints(
     obj: iPETScMatrix | iPETScVector, periodic_map: dict[int, int]
 ) -> None:
-    """Merge periodic contributions and zero out 'to' DOFs on a PETSc matrix in-place.
+    """Apply a periodic map to a matrix or vector in-place.
 
     For matrices:
         1. Pulls the original row and column entries of each 'to' DOF.
@@ -279,6 +270,8 @@ def apply_periodic_constraints(
         1. For each (to, from) pair, adds vec[to] into vec[from].
         2. Zeros out all vec[to] entries.
         3. Calls assemble() to finalize PETSc's internal state.
+
+    Examples of usage are shown in `doc.models.fem-bcs`.
     """
     if isinstance(obj, iPETScMatrix):
         # TODO: this dynamic new‐nonzero allocation is only a temporary hack to let the post‐assembly periodic
