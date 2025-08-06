@@ -1,17 +1,19 @@
 """LSA-FW FEM linearized operator assembly.
 
-This module implements the variational forms and discrete assembly routines
-for the linearized incompressible Navier-Stokes equations around a steady base flow.
+This module implements the variational forms and discrete assembly routines for the linearized incompressible
+Navier-Stokes equations around a steady base flow.
 
-It supports eigenvalue and time-dependent formulations using PETSc block matrices,
-including mass, viscous, convection, shear, pressure, and divergence operators.
+It supports eigenvalue and time-dependent formulations using PETSc block matrices, including mass, viscous, convection,
+shear, pressure, and divergence operators.
 """
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
 import logging
+from abc import ABC, abstractmethod
 
+import dolfinx.fem as dfem
+import numpy as np
 from dolfinx.fem.petsc import (
     assemble_matrix,
     assemble_vector,
@@ -35,8 +37,6 @@ from ufl import (  # type: ignore[import-untyped]
     ExternalOperator,
 )
 from ufl.argument import Argument  # type: ignore[import-untyped]
-import dolfinx.fem as dfem
-import numpy as np
 
 from lib.cache import CacheStore
 from lib.loggingutils import log_global, log_rank
@@ -52,7 +52,7 @@ from .utils import (
     Scalar,
 )
 
-logger = logging.getLogger(__name__)  # TODO: add logs to linearized assembler
+logger = logging.getLogger(__name__)
 
 
 def _extract_bcs(bcs: BoundaryConditions | None) -> tuple[
@@ -249,7 +249,7 @@ class StationaryNavierStokesAssembler(BaseAssembler):
         bcs: BoundaryConditions | None = None,
         initial_guess: dfem.Function | None = None,
         tags: MeshTags | None = None,
-    ):
+    ) -> None:
         """Initialize."""
         super().__init__(spaces, bcs, tags=tags)
 
@@ -319,16 +319,27 @@ class StationaryNavierStokesAssembler(BaseAssembler):
         key_res = key_res or f"res_{id(self._residual)}"
 
         if key_jac not in self._mat_cache:
+            log_rank(
+                logger,
+                logging.INFO,
+                "No cached matrix found. Assembling linearized operator.",
+            )
             A = assemble_matrix(self._jacobian, bcs=self.bcs)
             A.assemble()
             A_wrapper = iPETScMatrix(A)
             if not self._p_bcs:
                 # Pin pressure DOF
+                log_rank(
+                    logger,
+                    logging.DEBUG,
+                    "No pressure Dirichlet BCs. Pinning pressure DOF to remove nullspace.",
+                )
                 _, self._dofs_p = self._spaces.mixed.sub(1).collapse()
                 A_wrapper.pin_dof(self._dofs_p[-1])
             self._mat_cache[key_jac] = A_wrapper
 
         if key_res not in self._vec_cache:
+            log_rank(logger, logging.INFO, "No cached vector found. Assembling RHS.")
             b = assemble_vector(self.residual)
             dfem.apply_lifting(b.array, [dfem.form(self._jacobian)], [self.bcs])
             self._apply_dirichlet(b)
