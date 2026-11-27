@@ -1,12 +1,10 @@
 {
-  "name": "fenicsx-dev",
+  "name": "lsa-fw",
   "build": {
     "dockerfile": "../Dockerfile",
-    "args": {
-      "FENICS_VARIANT": "real",
-      "PETSC_ARCH": "linux-gnu-real64-32"
-    }
+    "context": ".."
   },
+  "runArgs": ["--name", "lsa-fw"],
   "customizations": {
     "vscode": {
       "extensions": [
@@ -19,6 +17,5 @@
       ]
     }
   },
-  "remoteUser": "root",
-  "postCreateCommand": "ln -sf .cspell/.cspell.json .cspell.json"
+  "remoteUser": "root"
 }

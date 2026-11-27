@@ -34,12 +34,9 @@
       "problemMatcher": []
     },
     {
-      "label": "Env: Switch to real environment",
+      "label": "Tests: Run in complex mode",
       "type": "shell",
-      "command": "./switch_build.sh",
-      "args": [
-        "real"
-      ],
+      "command": "bash -c 'source /usr/local/bin/dolfinx-complex-mode && python -m pytest tests'",
       "options": {
         "cwd": "${workspaceFolder}"
       },
@@ -50,12 +47,9 @@
       "problemMatcher": []
     },
     {
-      "label": "Env: Switch to complex environment",
+      "label": "Tests: Run in real mode",
       "type": "shell",
-      "command": "./switch_build.sh",
-      "args": [
-        "complex"
-      ],
+      "command": "bash -c 'source /usr/local/bin/dolfinx-real-mode && python -m pytest tests'",
       "options": {
         "cwd": "${workspaceFolder}"
       },

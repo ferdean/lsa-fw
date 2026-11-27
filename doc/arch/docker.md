@@ -51,36 +51,43 @@ VS Code will now:
 
 ## Environment Details
 
-The DevContainer provides:
+The image is built from the root `Dockerfile` on top of `dolfinx/dolfinx:v0.9.0` and provides:
 
-- `FEniCSx` (latest main branch)
-- `GMSH` CLI (for mesh generation)
+- DOLFINx 0.9.0 with PETSc and SLEPc 3.22, in real and complex builds
+- `GMSH` (for mesh generation)
 - `PyVista` (for visualization)
-- `mpi4py`, `numpy`, `scipy`, etc.
+- The Python packages pinned in `requirements.txt`
 - Preconfigured Python interpreter in `.vscode/settings.json`
 
-You can customize this in `.devcontainer/devcontainer.json`.
+The container starts in complex mode. To switch the current shell to real mode, or back, run
 
+```bash
+source /usr/local/bin/dolfinx-real-mode
+source /usr/local/bin/dolfinx-complex-mode
+```
+
+`python diagnose_build.py` shows the active mode.
+
+The same image can be used without VS Code:
+
+```bash
+docker build -t lsa-fw .
+docker run --rm -it -v "$PWD":/workspaces/lsa-fw -w /workspaces/lsa-fw lsa-fw bash
+```
 
 ## Verifying Installation
 
-Currently, only `Meshing` module is fully functional.
-Thus, the recommended way to verify the installation is by running, for example:
+Run the test suite in both modes:
 
 ```bash
-python -m Meshing -p generate \
-    --shape box \
-    --cell-type hexahedron \
-    --resolution 40 20 20 \
-    --domain 0 0 0 2 1 1 \
+python -m pytest tests
+bash -c "source /usr/local/bin/dolfinx-real-mode && python -m pytest tests"
 ```
-
-If PyVista opens the visualization window, everything is working correctly.
 
 ## Tips and Troubleshooting
 
 - As the project becomes larger, consider increasing Docker memory in Docker Desktop settings.
-- To install extra Python packages, edit `devcontainer/Dockerfile`.
+- To install extra Python packages, add them with a pinned version to `requirements.txt` and rebuild the container.
 
 ## Manual Setup (Optional)
 
