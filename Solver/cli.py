@@ -10,6 +10,8 @@ Subcommands:
 - ``assemble``: solve the baseflow and assemble the linearized operator and
   mass matrices for stability analysis.
 - ``eigen``: load matrices from disk and solve for a set of eigenpairs.
+- ``resolvent``: load matrices from disk and compute the resolvent SVD across
+  a frequency grid, yielding optimal gains, forcings, and responses.
 
 Example usage:
 
@@ -30,6 +32,7 @@ import argparse
 import logging
 from pathlib import Path
 
+import numpy as np
 from mpi4py import MPI
 
 from config import (
@@ -49,6 +52,8 @@ from Meshing.geometries import Geometry
 
 from .baseflow import BaseFlowSolver, export_baseflow
 from .eigen import EigensolverConfig, EigenSolver
+from .resolvent import ResolventConfig, ResolventSolver
+from .resolvent_plot import peak_frequency, plot_amplification_curve
 from .utils import iEpsProblemType, iEpsWhich, iSTType, PreconditionerType
 
 logger = logging.getLogger(__name__)
@@ -165,7 +170,7 @@ def _run_eigen(args: argparse.Namespace) -> None:
         atol=args.atol,
         max_it=args.max_it,
     )
-    es = EigenSolver(cfg, A, M, check_hermitian=not args.no_check)
+    es = EigenSolver(A, M, cfg, check_hermitian=not args.no_check)
 
     if args.which:
         es.solver.set_which_eigenpairs(args.which)
@@ -183,6 +188,68 @@ def _run_eigen(args: argparse.Namespace) -> None:
         log_global(logger, logging.INFO, "Eigenvalue %d = %s", idx, eigval)
         if args.export:
             eigvec.real.export(args.export / f"ev_{idx}.dat")
+
+
+def _run_resolvent(args: argparse.Namespace) -> None:
+    L = iPETScMatrix.from_path(args.operator)
+    M = iPETScMatrix.from_path(args.mass)
+
+    omega_grid = tuple(
+        float(w)
+        for w in np.linspace(args.omega_min, args.omega_max, args.n_omega)
+    )
+
+    cfg = ResolventConfig(
+        num_svd=args.num_svd,
+        omega_grid=omega_grid,
+        atol=args.atol,
+        max_it=args.max_it,
+        ncv=args.ncv,
+    )
+    solver = ResolventSolver(L, M, cfg)
+    results = solver.solve()
+
+    if args.export:
+        args.export.mkdir(parents=True, exist_ok=True)
+
+        # Save the gain matrix: rows = frequencies, columns = singular indices
+        max_k = max(len(r.gains) for r in results) if results else 0
+        gains_arr = np.full((len(results), max_k), float("nan"))
+        for i, r in enumerate(results):
+            gains_arr[i, : len(r.gains)] = r.gains
+        np.save(args.export / "gains.npy", gains_arr)
+        np.save(args.export / "omega_grid.npy", np.array([r.omega for r in results]))
+        log_global(logger, logging.INFO, "Gain data saved to %s.", args.export)
+
+        # Save mode vectors: leading triplet only unless --save-all is set
+        n_modes = cfg.num_svd if args.save_all else 1
+        for i, r in enumerate(results):
+            omega_tag = f"w{i:04d}"
+            for j in range(min(n_modes, len(r.forcings))):
+                r.forcings[j].real.export(
+                    args.export / f"forcing_{omega_tag}_sv{j}.dat"
+                )
+                r.responses[j].real.export(
+                    args.export / f"response_{omega_tag}_sv{j}.dat"
+                )
+
+    if args.plot:
+        omega_peak, sigma_peak = peak_frequency(results)
+        log_global(
+            logger,
+            logging.INFO,
+            "Peak gain σ₁ = %.4e at ω = %.4f",
+            sigma_peak,
+            omega_peak,
+        )
+        plot_output = args.export / "amplification_curve.png" if args.export else None
+        plot_amplification_curve(
+            results,
+            output=plot_output,
+            num_curves=cfg.num_svd,
+            show=False,
+            title=f"Resolvent amplification (Re sweep, {len(omega_grid)} frequencies)",
+        )
 
 
 def main() -> None:
@@ -341,6 +408,72 @@ def main() -> None:
     eig.add_argument("--export", type=Path, help="Directory to export eigenvectors")
     eig.add_argument("--no-check", action="store_true", help="Disable Hermitian checks")
     eig.set_defaults(func=_run_eigen)
+
+    res = subparsers.add_parser(
+        "resolvent", help="Resolvent frequency sweep from operator matrices"
+    )
+    res.add_argument(
+        "--operator",
+        type=Path,
+        required=True,
+        help="MatrixMarket file for the linearized NS operator L",
+    )
+    res.add_argument(
+        "--mass",
+        type=Path,
+        required=True,
+        help="MatrixMarket file for the mass matrix M",
+    )
+    res.add_argument(
+        "--omega-min",
+        type=float,
+        default=0.1,
+        dest="omega_min",
+        help="Minimum angular frequency",
+    )
+    res.add_argument(
+        "--omega-max",
+        type=float,
+        default=2.0,
+        dest="omega_max",
+        help="Maximum angular frequency",
+    )
+    res.add_argument(
+        "--n-omega",
+        type=int,
+        default=50,
+        dest="n_omega",
+        help="Number of frequency points",
+    )
+    res.add_argument(
+        "--num-svd",
+        type=int,
+        default=3,
+        dest="num_svd",
+        help="Number of singular triplets per frequency",
+    )
+    res.add_argument(
+        "--ncv",
+        type=int,
+        default=30,
+        help="Krylov subspace dimension for the SVD",
+    )
+    res.add_argument(
+        "--atol", type=float, default=1e-6, help="SVD absolute tolerance"
+    )
+    res.add_argument(
+        "--max-it", type=int, default=200, dest="max_it", help="Max SVD iterations"
+    )
+    res.add_argument(
+        "--export", type=Path, help="Directory to export gains and mode vectors"
+    )
+    res.add_argument(
+        "--save-all",
+        action="store_true",
+        dest="save_all",
+        help="Save all num_svd mode vectors (default: leading triplet only)",
+    )
+    res.set_defaults(func=_run_resolvent)
 
     args = parser.parse_args()
     setup_logging(args.verbose)
