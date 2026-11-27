@@ -83,7 +83,7 @@ python /workspaces/lsa-fw/diagnose_build.py
 **Expected output (example):**
 
 ```plaintext
- [>] petsc4py: ... | ScalarType: float64 | PETSc version: (3, 22, 0)
+ [>] petsc4py: ... | ScalarType: complex128 | PETSc version: (3, 22, 0)
  [>] slepc4py: ... | SLEPc version: (3, 22, 0)
  [>] dolfinx: ... | version: 0.9.0
  [>] mpi4py: ... | version: 4.0.0
@@ -91,17 +91,22 @@ python /workspaces/lsa-fw/diagnose_build.py
 
  [>] ENV vars:
      [>] PETSc prefix: /usr/local/petsc
-     [>] PETSc arch: linux-gnu-real64-32
-     [>] PETSc ScalarType: float64 (real build)
+     [>] PETSc arch: linux-gnu-complex128-32
+
+ [>] LaTeX support in matplotlib is working.
 ```
 
 > **Note:**
-> The PETSc/SLEPc `ScalarType` and `arch` lines indicate whether the environment is a *real* or *complex* build.
+> The `ScalarType` and `arch` lines indicate whether the environment is a *real* or *complex* build.
 > Many linear stability and all adjoint/eigenvalue computations involving non-symmetric operators require a complex build.
-> **You can switch between REAL and COMPLEX environments using the VS Code task:**
+> The container starts in complex mode. Both builds ship with the image, so the mode is switched at runtime in the current shell, without rebuilding:
 >
-> * Press `F1`, select `Tasks: Run Task`, then choose `Switch to real/complex environment`.
->   The current build type will be shown in the output of the verification script.
+> ```bash
+> source /usr/local/bin/dolfinx-real-mode
+> source /usr/local/bin/dolfinx-complex-mode
+> ```
+>
+> The VS Code tasks `Tests: Run in real mode` and `Tests: Run in complex mode` run the test suite in either mode.
 
 ## Documentation Structure
 
