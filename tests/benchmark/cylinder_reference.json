@@ -1,0 +1,79 @@
+{
+  "description": "Cylinder flow reference values. All values are those behind the thesis draft of 2026-08-20, except the eigenvalues on geometry_fine at Re 40 and 47 and on geometry at Re 60, which were first computed on 2026-11-28 in the pinned container",
+  "mesh": {
+    "geometry_fine": {
+      "elements": 91977,
+      "vertices": 46274,
+      "velocity_dofs": 369050,
+      "pressure_dofs": 46274,
+      "total_dofs": 415324
+    },
+    "adapted": {
+      "elements": 77079,
+      "vertices": 39112,
+      "velocity_dofs": 310606,
+      "pressure_dofs": 39112,
+      "total_dofs": 349718
+    }
+  },
+  "baseflow": {
+    "10": {
+      "recirculation_length": 0.6642917279595368,
+      "drag_x": 1.3847679194560316
+    },
+    "20": {
+      "recirculation_length": 1.3717481383163583,
+      "drag_x": 1.0020790339290913
+    },
+    "30": {
+      "recirculation_length": 2.0246615652893536,
+      "drag_x": 0.8421754526228237
+    },
+    "40": {
+      "recirculation_length": 2.694776576426183,
+      "drag_x": 0.7488758396641575
+    },
+    "50": {
+      "recirculation_length": 3.2728020434691008,
+      "drag_x": 0.6856293259780586
+    },
+    "60": {
+      "recirculation_length": 3.9196096853731652,
+      "drag_x": 0.6389346369636241
+    },
+    "80": {
+      "recirculation_length": 5.228225236317079,
+      "drag_x": 0.5730205627254444
+    }
+  },
+  "eigenvalue": {
+    "geometry": {
+      "40": [
+        -0.03170066595022142,
+        0.7220439798616256
+      ],
+      "47": [
+        0.00036520006215879524,
+        0.7355320303076627
+      ],
+      "60": [
+        0.046047115315189714,
+        0.7474341549527412
+      ]
+    },
+    "geometry_fine": {
+      "40": [
+        -0.03147558195419084,
+        0.7220518973617696
+      ],
+      "47": [
+        0.0006407437032741561,
+        0.7355014850310265
+      ],
+      "60": [
+        0.04633038631719468,
+        0.7473147879012596
+      ]
+    }
+  }
+}
