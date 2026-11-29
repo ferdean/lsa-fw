@@ -73,7 +73,7 @@ def _solve(
     spaces: FunctionSpaces, bcs: BoundaryConditions, *, show_plot: bool = True
 ) -> dfem.Function:
     """Simple LU solver."""
-    solver = LinearSolver(StokesAssembler(spaces, bcs))
+    solver = LinearSolver(StokesAssembler(spaces, bcs, re=1.0))
     return solver.direct_lu_solve(show_plot=show_plot)
 
 
@@ -93,15 +93,19 @@ def test_stokes_bcs_integration() -> None:
     u_exact = dfem.Function(spaces.velocity)
     u_exact.interpolate(lambda x: np.vstack((x[1], np.zeros_like(x[0]))))
 
-    err_u = dfem.assemble_scalar(
-        dfem.form(ufl.inner(u_h - u_exact, u_h - u_exact) * ufl.dx)
+    err_u = abs(
+        dfem.assemble_scalar(
+            dfem.form(ufl.inner(u_h - u_exact, u_h - u_exact) * ufl.dx)
+        )
     )
     assert err_u**0.5 < 1e-12, f"Velocity L2-error too large: {err_u:.3e}"
 
     p_exact = dfem.Function(spaces.pressure)
     p_exact.interpolate(lambda x: np.zeros_like(x[0]))
 
-    err_p = dfem.assemble_scalar(
-        dfem.form(ufl.inner(p_h - p_exact, p_h - p_exact) * ufl.dx)
+    err_p = abs(
+        dfem.assemble_scalar(
+            dfem.form(ufl.inner(p_h - p_exact, p_h - p_exact) * ufl.dx)
+        )
     )
     assert err_p**0.5 < 1e-12, f"Pressure L2-error too large: {err_p:.3e}"

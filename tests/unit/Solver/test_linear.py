@@ -61,7 +61,7 @@ def stokes_assembler_rhs0(
     test_spaces: FunctionSpaces, test_bcs: BoundaryConditions
 ) -> StokesAssembler:
     """Stokes assembler with zero body force (RHS == 0)."""
-    return StokesAssembler(spaces=test_spaces, bcs=test_bcs)
+    return StokesAssembler(spaces=test_spaces, bcs=test_bcs, re=1.0)
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def stokes_assembler_rhs(
 ) -> StokesAssembler:
     """Stokes assembler with nonzero body force to guarantee a nontrivial RHS."""
     f = dfem.Constant(test_spaces.velocity.mesh, (1.0, 0.0))
-    return StokesAssembler(spaces=test_spaces, bcs=test_bcs, f=f)
+    return StokesAssembler(spaces=test_spaces, bcs=test_bcs, re=1.0, f=f)
 
 
 class TestLinearSolverSciPy:

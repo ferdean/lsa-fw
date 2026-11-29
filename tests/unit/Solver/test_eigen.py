@@ -88,7 +88,7 @@ def test_config_and_solver_properties(
     diagonal_matrix: iPETScMatrix, config_hermitian: EigensolverConfig
 ) -> None:
     """Test that EigenSolver propagates config correctly into the raw EPS solver."""
-    es = EigenSolver(config_hermitian, A=diagonal_matrix)
+    es = EigenSolver(diagonal_matrix, cfg=config_hermitian)
     solver = es.solver
 
     assert es.config is config_hermitian
@@ -108,10 +108,10 @@ def test_eigenvalues_solver(
     config_hermitian: EigensolverConfig, diagonal_matrix: iPETScMatrix
 ) -> None:
     """Test that the solver finds eigenvalues of a diagonal matrix (Ax=λx)."""
-    es = EigenSolver(config_hermitian, A=diagonal_matrix)
+    es = EigenSolver(diagonal_matrix, cfg=config_hermitian)
 
     pairs = es.solve()
-    found = sorted(val for val, _ in pairs)
+    found = sorted(complex(val).real for val, _ in pairs)
 
     expected = sorted([1.0, 1.5, -42.0])
     assert found == pytest.approx(expected, abs=config_hermitian.atol)
@@ -123,8 +123,8 @@ def test_generalized_solver(
     identity_matrix: iPETScMatrix,
 ) -> None:
     """Test generalized solve Ax=λIx gives same result as standard solve."""
-    es = EigenSolver(config_hermitian, A=diagonal_matrix, M=identity_matrix)
-    found = sorted(val for val, _ in es.solve())
+    es = EigenSolver(diagonal_matrix, identity_matrix, config_hermitian)
+    found = sorted(complex(val).real for val, _ in es.solve())
     expected = sorted([1.0, 1.5, -42.0])
     assert found == pytest.approx(expected, abs=config_hermitian.atol)
 
@@ -133,7 +133,7 @@ def test_non_hermitian_generalized(config_non_hermitian: EigensolverConfig) -> N
     """Test that solver handles a non-Hermitian 2x2 Jordan block correctly."""
     A = iPETScMatrix.from_matrix(np.array([[1, 1], [0, 1]]))
 
-    es = EigenSolver(config_non_hermitian, A=A)
+    es = EigenSolver(A, cfg=config_non_hermitian)
     vals = sorted(val.real for val, _ in es.solve())
 
     assert vals == pytest.approx([1.0, 1.0], abs=config_non_hermitian.atol)
@@ -146,7 +146,7 @@ def test_complex_eigenpair(config_non_hermitian: EigensolverConfig) -> None:
     """
     A = iPETScMatrix.from_matrix(np.array([[5, -5], [1, 1]]))
 
-    es = EigenSolver(config_non_hermitian, A=A)
+    es = EigenSolver(A, cfg=config_non_hermitian)
     pairs = es.solve()
 
     # Sort by imaginary part so we know which is which
@@ -176,11 +176,13 @@ def test_smallest_magnitude_selection(
     diagonal_matrix: iPETScMatrix, config_hermitian: EigensolverConfig
 ) -> None:
     """Test that selecting smallest-magnitude eigenpairs works correctly."""
-    es = EigenSolver(config_hermitian, A=diagonal_matrix)
+    es = EigenSolver(diagonal_matrix, cfg=config_hermitian)
 
     es.solver.set_which_eigenpairs(iEpsWhich.SMALLEST_MAGNITUDE)
     es.solve()
-    found = sorted(val for val, _ in es.solver.get_all_eigenpairs_up_to(2))
+    found = sorted(
+        complex(val).real for val, _ in es.solver.get_all_eigenpairs_up_to(2)
+    )
 
     assert found == pytest.approx([1.0, 1.5], abs=config_hermitian.atol)
 
@@ -194,7 +196,7 @@ def test_warning_on_non_hermitian(
     diagonal_matrix[0, 1] = 0.1
     diagonal_matrix.assemble()
 
-    _ = EigenSolver(config_hermitian, A=diagonal_matrix)
+    _ = EigenSolver(diagonal_matrix, cfg=config_hermitian)
 
     assert any("assumes Hermitian A" in rec.getMessage() for rec in capinfo.records)
 
@@ -203,11 +205,12 @@ def test_warning_on_non_hermitian(
 def test_eigenvector_size_complex(
     diagonal_matrix: iPETScMatrix, config_non_hermitian: EigensolverConfig
 ) -> None:
-    """Test that each returned vector has correct dimension."""
-    pairs = EigenSolver(config_non_hermitian, A=diagonal_matrix).solve()
+    """Test that each returned vector holds the complex data in a single vector of correct dimension."""
+    pairs = EigenSolver(diagonal_matrix, cfg=config_non_hermitian).solve()
     for _, vec in pairs:
-        assert isinstance(vec, iPETScVector)
-        assert vec.size == diagonal_matrix.shape[0]
+        assert isinstance(vec, iComplexPETScVector)
+        assert vec.imag is None
+        assert vec.real.size == diagonal_matrix.shape[0]
 
 
 @skip_real
@@ -215,7 +218,7 @@ def test_eigenvector_size_real(
     diagonal_matrix: iPETScMatrix, config_non_hermitian: EigensolverConfig
 ) -> None:
     """Test that each returned iComplexPETScVector has real and imag parts of correct dimension."""
-    pairs = EigenSolver(config_non_hermitian, A=diagonal_matrix).solve()
+    pairs = EigenSolver(diagonal_matrix, cfg=config_non_hermitian).solve()
     for _, vec in pairs:
         assert isinstance(vec, iComplexPETScVector)
 
@@ -232,7 +235,7 @@ def test_normalization_of_eigenvectors(
     diagonal_matrix: iPETScMatrix, config_hermitian: EigensolverConfig
 ) -> None:
     """Test that returned eigenvectors are normalized to unit 2-norm."""
-    es = EigenSolver(config_hermitian, A=diagonal_matrix)
+    es = EigenSolver(diagonal_matrix, cfg=config_hermitian)
     pairs = es.solve()
     for _, vec in pairs:
         nrm = vec.norm()
@@ -244,7 +247,7 @@ def test_random_spd_matches_numpy(
 ) -> None:
     """Test that solver on SPD matrix matches numpy.linalg.eigvals."""
     vals = sorted(
-        float(v.real) for v, _ in EigenSolver(config_spd, A=random_spd_matrix).solve()
+        float(v.real) for v, _ in EigenSolver(random_spd_matrix, cfg=config_spd).solve()
     )
     rs = np.random.RandomState(42)
     X = rs.randn(5, 5)
@@ -261,7 +264,7 @@ def test_shift_invert_with_epsilon():
     cfg = EigensolverConfig(
         num_eig=3, problem_type=iEpsProblemType.HEP, atol=1e-12, max_it=500
     )
-    es = EigenSolver(cfg, A=A)
+    es = EigenSolver(A, cfg=cfg)
     es.solver.set_st_type(iSTType.SINVERT)
     es.solver.set_target(1.0)
     found = sorted(float(v.real) for v, _ in es.solve())
@@ -278,10 +281,10 @@ def test_singular_m_errors(diagonal_matrix: iPETScMatrix) -> None:
         num_eig=2, problem_type=iEpsProblemType.GHEP, atol=1e-6, max_it=200
     )
     with pytest.raises(PETSc.Error):
-        EigenSolver(cfg, A=diagonal_matrix, M=M).solve()
+        EigenSolver(diagonal_matrix, M, cfg).solve()
 
 
-@skip_complex("A version of this test for the real-build is a TODO.")
+@skip_complex
 def test_repeated_eigenvalues(diagonal_matrix: iPETScMatrix) -> None:
     """Test that algebraic multiplicity and vector independence hold for repeated eigenvalues."""
     D = diagonal_matrix
@@ -293,13 +296,13 @@ def test_repeated_eigenvalues(diagonal_matrix: iPETScMatrix) -> None:
         num_eig=3, problem_type=iEpsProblemType.HEP, atol=1e-8, max_it=200
     )
 
-    pairs = EigenSolver(cfg, A=D).solve()
+    pairs = EigenSolver(D, cfg=cfg).solve()
     vals = sorted(float(v.real) for v, _ in pairs)
 
     near_two = [v for v in vals if abs(v - 2.0) <= cfg.atol]
     assert len(near_two) == 2
 
-    vecs = np.vstack([vec.as_array() for _, vec in pairs]).T
+    vecs = np.vstack([vec.real.as_array() for _, vec in pairs]).T
     rank = np.linalg.matrix_rank(vecs)
     assert rank == 3
 

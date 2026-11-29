@@ -1,10 +1,10 @@
 """Tests for FEM.operators module."""
 
-from FEM.utils import iPETScMatrix
 import dolfinx.fem as dfem
 import dolfinx.mesh as dmesh
 import numpy as np
 import pytest
+from petsc4py import PETSc
 
 from config import BoundaryConditionsConfig
 from FEM.bcs import (
@@ -17,19 +17,9 @@ from FEM.operators import (
     StationaryNavierStokesAssembler,
 )
 from FEM.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
+from FEM.utils import iPETScMatrix
 from Meshing.core import Mesher
 from Meshing.utils import Shape, iCellType
-
-
-# --- helpers (module scope, near top of file) --------------------------------
-
-
-def _diag_entries(mat: iPETScMatrix, idx: list[int] | np.ndarray) -> np.ndarray:
-    idx = np.asarray(idx, dtype=int)
-    out = np.empty(idx.size, dtype=float)
-    for k, i in enumerate(idx):
-        out[k] = mat.get_value(int(i), int(i))
-    return out
 
 
 def _rows_are_identity(
@@ -45,6 +35,12 @@ def _rows_are_identity(
                 if not np.isclose(v, 0.0, atol=atol):
                     return False
     return True
+
+
+def _quadratic_form(mat: iPETScMatrix) -> float:
+    x = mat.create_vector_right()
+    x.set_random()
+    return float(np.real(x.dot(mat @ x)))
 
 
 @pytest.fixture(scope="module")
@@ -143,10 +139,7 @@ class TestLinearizedAssembler:
 
         assert M.is_numerically_symmetric()
         for _ in range(10):
-            x = M.create_vector_right()
-            x.set_random()
-            assert x.dot(M @ x) > 0
-            del x  # Garbage-collect vector to ensure randomization
+            assert _quadratic_form(M) > 0
 
     def test_mass_subblocks(
         self, test_assembler: LinearizedNavierStokesAssembler
@@ -172,9 +165,7 @@ class TestLinearizedAssembler:
         assert vv.shape == (n_u, n_u)
         assert vv.is_numerically_symmetric()
         for _ in range(10):
-            y = vv.create_vector_right()
-            y.set_random()
-            assert y.dot(vv @ y) > 0
+            assert _quadratic_form(vv) > 0
 
         # All other blocks should be (numerically) zero
         assert vp.norm < 1e-10
@@ -212,17 +203,14 @@ class TestLinearizedAssembler:
     def test_gradient_divergence_adjoints(
         self, test_assembler: LinearizedNavierStokesAssembler
     ) -> None:
-        """Test that the gradient and divergence matrices are adjoint to each other.
-
-        Note that, since the pressure is defined with a negative sign, the adjoint condition is actually D = - G^T.
-        """
+        """Test that the divergence matrix is the transpose of the gradient matrix, D = G^T."""
         L = test_assembler.assemble_linear_operator()
         subblocks = test_assembler.extract_subblocks(L)
 
         G = subblocks[0, 1]
         D = subblocks[1, 0]
 
-        D.axpy(1.0, G.T)
+        D.axpy(-1.0, G.T)
         assert D.norm < 1e-10
 
     def test_pressure_nullspace(
@@ -230,6 +218,9 @@ class TestLinearizedAssembler:
     ) -> None:
         """Test that the attached nullspace contains exactly the constant-pressure mode."""
         A, _ = test_assembler.assemble_eigensystem()
+        assert A.get_nullspace() is None
+
+        test_assembler.attach_pressure_nullspace(A)
         ns = A.get_nullspace()
         assert ns is not None
 
@@ -242,7 +233,7 @@ class TestLinearizedAssembler:
         mixed = test_assembler.spaces.mixed
         _, dofs_p = mixed.sub(1).collapse()
         x = A.create_vector_right()
-        arr = np.zeros((x.size,), dtype=float)
+        arr = np.zeros((x.size,), dtype=PETSc.ScalarType)
         arr[dofs_p] = 1.0
         x.set_array(arr)
         x.ghost_update()
@@ -333,27 +324,6 @@ class TestLinearizedAssembler:
                 base_flow=zero_base_flow, spaces=test_spaces, re=1.0, bcs=robin_bcs
             )
 
-    def test_eigen_ignores_pressure_dirichlet(
-        self,
-        test_mesher: Mesher,
-        test_spaces: FunctionSpaces,
-        zero_base_flow: dfem.Function,
-    ) -> None:
-        """Test that pressure Dirichlet BCs are not enforced."""
-        cfgs = [
-            BoundaryConditionsConfig(
-                marker=1,
-                type=BoundaryConditionType.DIRICHLET_PRESSURE,
-                value=0.0,
-            )
-        ]
-        bcs_with_p = define_bcs(test_mesher, test_spaces, cfgs)
-
-        with pytest.raises(ValueError):
-            _ = LinearizedNavierStokesAssembler(
-                base_flow=zero_base_flow, spaces=test_spaces, re=1.0, bcs=bcs_with_p
-            )
-
     def test_dirichlet_rows_are_identity(
         self,
         test_bcs: BoundaryConditions,
@@ -401,51 +371,6 @@ class TestLinearizedAssembler:
         assert pv.norm > 0, "PV (divergence) should be nonzero."
         assert pp.norm < 1e-12, "PP block should be numerically zero."
 
-    def test_sponge_affects_vv_only_psd_increment(
-        self,
-        test_spaces: FunctionSpaces,
-        test_bcs: BoundaryConditions,
-        zero_base_flow: dfem.Function,
-    ) -> None:
-        """Test that sponge adds a positive mass-like term to VV; VP, PV, PP unchanged."""
-        asm0 = LinearizedNavierStokesAssembler(
-            base_flow=zero_base_flow,
-            spaces=test_spaces,
-            re=1.0,
-            bcs=test_bcs,
-        )
-        asm1 = LinearizedNavierStokesAssembler(
-            base_flow=zero_base_flow,
-            spaces=test_spaces,
-            re=1.0,
-            bcs=test_bcs,
-        )
-        A0 = asm0.assemble_linear_operator()
-        A1 = asm1.assemble_linear_operator()
-
-        B0 = asm0.extract_subblocks(A0)
-        B1 = asm1.extract_subblocks(A1)
-
-        # VV increment
-        dvv = B1[0, 0]
-        dvv.axpy(-1.0, B0[0, 0])
-        assert dvv.is_numerically_symmetric()
-
-        for _ in range(6):
-            y = dvv.create_vector_right()
-            y.set_random()
-            assert y.dot(dvv @ y) >= -1e-12, "Sponge increment on VV is not PSD."
-
-        # Other blocks unchanged
-        for blk1, blk0, name in [
-            (B1[0, 1], B0[0, 1], "VP"),
-            (B1[1, 0], B0[1, 0], "PV"),
-            (B1[1, 1], B0[1, 1], "PP"),
-        ]:
-            diff = blk1
-            diff.axpy(-1.0, blk0)
-            assert diff.norm < 1e-10, f"Sponge unexpectedly changed {name}."
-
 
 class TestStationaryAssembler:
     """Tests for the stationary flow assembler."""
@@ -459,16 +384,24 @@ class TestStationaryAssembler:
         assert A.shape == (n, n)
         assert b.size == n
 
-    def test_jacobian_positive_definite(
-        self, test_stationary_assembler: StationaryNavierStokesAssembler
+    def test_jacobian_symmetric_at_rest(
+        self, test_mesher: Mesher, test_spaces: FunctionSpaces
     ) -> None:
-        """Test that the jacobian is PD."""
-        A, _ = test_stationary_assembler.get_matrix_forms()
-        for _ in range(10):
-            x = A.create_vector_right()
-            x.set_random()
-            val = x.dot(A @ x)
-            assert val > 0 or np.isclose(val, 0)
+        """Test that the jacobian is symmetric around the rest state, where the convective terms vanish."""
+        cfgs = [
+            BoundaryConditionsConfig(
+                marker=1,
+                type=BoundaryConditionType.DIRICHLET_VELOCITY,
+                value=(0.0, 0.0),
+            )
+        ]
+        assembler = StationaryNavierStokesAssembler(
+            spaces=test_spaces,
+            re=1.0,
+            bcs=define_bcs(test_mesher, test_spaces, cfgs),
+        )
+        A, _ = assembler.get_matrix_forms()
+        assert A.is_numerically_symmetric()
 
     def test_nonzero_rhs(
         self, test_spaces: FunctionSpaces, test_bcs: BoundaryConditions

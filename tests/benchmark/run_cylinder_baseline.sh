@@ -28,6 +28,6 @@ run_baseline() {
 
 if [[ "${1:-}" != "--skip-tests" ]]; then
     run_tests complex
-    run_tests real --deselect tests/unit/FEM/test_operators.py::TestLinearizedAssembler::test_pressure_nullspace
+    run_tests real
 fi
 run_baseline real assemble && run_baseline complex eigen
