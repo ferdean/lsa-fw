@@ -31,10 +31,15 @@ class LinearSolver:
     def __init__(self, assembler: BaseAssembler) -> None:
         """Initialize."""
         self.assembler = assembler
-        self._ab_cache: dict[str, tuple[iPETScMatrix, iPETScVector, iPETScVector]] = {}
-        self._ksp_cache: dict[str, iKSP] = {}
-        self._lu_cache: dict[str, scipy.sparse.linalg.SuperLU] = {}
-        self._res_hist: dict[str, list[float]] = {}
+        self._ab_cache: dict[
+            str | int, tuple[iPETScMatrix, iPETScVector, iPETScVector]
+        ] = {}
+        self._scipy_cache: dict[
+            str | int, tuple[scipy.sparse.csc_matrix, np.ndarray]
+        ] = {}
+        self._ksp_cache: dict[str | int, iKSP] = {}
+        self._lu_cache: dict[str | int, scipy.sparse.linalg.SuperLU] = {}
+        self._res_hist: dict[str | int, list[float]] = {}
 
     @staticmethod
     def solve(
@@ -130,7 +135,7 @@ class LinearSolver:
         cache_key = key or "direct_scipy"
 
         # Assemble and cache A, b in SciPy form
-        if cache_key not in self._ab_cache:
+        if cache_key not in self._scipy_cache:
             log_rank(
                 logger, logging.DEBUG, "Assembling system matrix and RHS for SciPy LU"
             )
@@ -139,9 +144,9 @@ class LinearSolver:
             b_petsc.ghost_update()
             As = A_petsc.as_scipy_array().tocsc()
             bs = b_petsc.raw.array.copy()
-            self._ab_cache[cache_key] = (As, bs)
+            self._scipy_cache[cache_key] = (As, bs)
         else:
-            As, bs = self._ab_cache[cache_key]
+            As, bs = self._scipy_cache[cache_key]
 
         # Factor and cache
         if cache_key not in self._lu_cache:
@@ -313,7 +318,9 @@ class LinearSolver:
         # Scatter and optionally plot
         self.assembler.sol.x.scatter_forward()
         if show_plot and A.comm.rank == 0:
-            plot_mixed_function(self.assembler.sol, PlotMode.INTERACTIVE, scale=plot_scale)
+            plot_mixed_function(
+                self.assembler.sol, PlotMode.INTERACTIVE, scale=plot_scale
+            )
             A.comm.barrier()
 
         log_global(logger, logging.INFO, "%s solve completed.", ksp_type.name)

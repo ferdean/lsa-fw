@@ -6,7 +6,6 @@ from ufl.core.expr import Expr
 import dolfinx.fem as dfem
 import dolfinx.fem.petsc as fem_petsc
 from petsc4py import PETSc
-from FEM.utils import iPETScMatrix
 
 
 def _get_velocity_subspace_idx(mixed_space: dfem.FunctionSpace) -> tuple[int, int]:
@@ -89,12 +88,6 @@ def _project_to(
     ksp.solve(b, uh.x.petsc_vec)
     uh.x.scatter_forward()
     return uh
-
-
-def compute_receptivity(
-    A: iPETScMatrix, M: iPETScMatrix, *, target_eigenvalue: complex | None = None
-) -> dfem.Function:
-    raise NotImplementedError("compute_receptivity is not yet implemented.")
 
 
 def compute_receptivity_from_modes(

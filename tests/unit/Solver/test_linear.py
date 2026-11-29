@@ -98,7 +98,7 @@ class TestLinearSolverSciPy:
         """Second call with the same key should reuse assembled A, b and the LU factor."""
         solver = LinearSolver(stokes_assembler_rhs)
         _ = solver.direct_scipy_solve(show_plot=False, key="cache")
-        # Call again with same key (should hit _ab_cache and _lu_cache internally)
+        # Call again with same key (should hit _scipy_cache and _lu_cache internally)
         sol2 = solver.direct_scipy_solve(show_plot=False, key="cache")
         assert sol2 is stokes_assembler_rhs.sol  # Same Function object is updated
 

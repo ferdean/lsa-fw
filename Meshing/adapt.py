@@ -257,7 +257,9 @@ def adapt_mesh(
         # Catch any export warnings and re-direct them to the main logger
         msh_file = _export_to_msh(coords, cell_block)
 
-    log_global(logger, logging.DEBUG, "Exported mesh to temporary *.msh file %s.", msh_file)
+    log_global(
+        logger, logging.DEBUG, "Exported mesh to temporary *.msh file %s.", msh_file
+    )
 
     log_global(logger, logging.INFO, "Running re-meshing.")
     new_mesh = _run_gmsh_remesh(msh_file, pos_file, gdim, mesh.comm)

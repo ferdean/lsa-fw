@@ -248,7 +248,9 @@ class iPETScMatrix:
     def __sub__(self, other: object) -> iPETScMatrix:
         """Perform matrix subtraction."""
         if not isinstance(other, iPETScMatrix):
-            raise NotImplementedError(f"Cannot subtract iPETScMatrix with {type(other)}")
+            raise NotImplementedError(
+                f"Cannot subtract iPETScMatrix with {type(other)}"
+            )
         if self.shape != other.shape:
             raise ValueError(
                 f"Incompatible matrix shapes: {self.shape} vs {other.shape}"

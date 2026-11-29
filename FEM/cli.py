@@ -126,8 +126,8 @@ def assemble_fem(args: argparse.Namespace) -> None:
     if args.plot:
         plot_dir = output_path / "plots"
         log_global(logger, logging.INFO, "Saving plots to: %s", plot_dir)
-        spy(A, plot_dir / "A.png", spaces=spaces)
-        spy(M, plot_dir / "M.png", spaces=spaces)
+        plot_dir.mkdir(parents=True, exist_ok=True)
+        spy(A, M, plot_dir / "sparsity.pdf", spaces=spaces)
 
 
 def main() -> None:
