@@ -76,8 +76,8 @@ spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)
 bcs = define_bcs(mesher, spaces, bc_cfgs)
 
 # Solve steady baseflow at Re=80
-solver = BaseFlowSolver(spaces, bcs=bcs)
-solution = solver.solve(re=80.0, steps=3)  # Contains velocity and pressure fields
+solver = BaseFlowSolver(spaces, re=80.0, bcs=bcs, tags=mesher.facet_tags)
+solution = solver.solve(ramp=True, steps=3)  # Contains velocity and pressure fields
 ```
 
 This script computes the steady Navier–Stokes baseflow around a cylinder at Reynolds number 80.
@@ -102,7 +102,7 @@ es_cfg = EigensolverConfig(
     atol=1e-6,
     max_it=500,
 )
-es = EigenSolver(es_cfg, A, M, check_hermitian=False)
+es = EigenSolver(A, M, es_cfg, check_hermitian=False)
 es.solver.set_which_eigenpairs(iEpsWhich.TARGET_REAL)
 es.solver.set_st_pc_type(PreconditionerType.LU)
 es.solver.set_st_type(iSTType.SINVERT)

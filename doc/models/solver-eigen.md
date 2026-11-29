@@ -185,9 +185,9 @@ Supported problem types: `HEP`, `NHEP`, `GHEP`, `GNHEP`, `PGNHEP`, `GHIEP`.
 
 ```python
 EigenSolver(
-    cfg: EigensolverConfig,
     A: iPETScMatrix,
     M: iPETScMatrix | None = None,
+    cfg: EigensolverConfig | None = None,
     *,
     check_hermitian: bool = True,
 )
@@ -209,7 +209,7 @@ M = iPETScMatrix.from_path("cases/cylinder/matrices/re_50/M.mtx")
 A.assemble(); M.assemble()
 
 cfg = EigensolverConfig(num_eig=6, problem_type=iEpsProblemType.GNHEP, atol=1e-8, max_it=500)
-es = EigenSolver(cfg, A, M)
+es = EigenSolver(A, M, cfg)
 es.solver.set_which_eigenpairs(iEpsWhich.TARGET_REAL)
 es.solver.set_target(0.1)
 
@@ -225,7 +225,7 @@ from Solver.eigen import EigenSolver, EigensolverConfig
 from Solver.utils import iEpsProblemType, iSTType, PreconditionerType, iEpsWhich
 
 cfg = EigensolverConfig(num_eig=6, problem_type=iEpsProblemType.GHEP, atol=1e-8, max_it=500)
-es = EigenSolver(cfg, A, M)
+es = EigenSolver(A, M, cfg)
 
 # Target interior eigenvalues near sigma = 0.5
 es.solver.set_st_type(iSTType.SINVERT)

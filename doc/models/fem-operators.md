@@ -214,10 +214,13 @@ LinearizedNavierStokesAssembler(
 ## Usage Example
 
 ```python
+from pathlib import Path
+
 from FEM.operators import LinearizedNavierStokesAssembler
 from FEM.spaces import define_spaces
 from FEM.bcs import define_bcs
 from Meshing.core import Mesher
+from Solver.baseflow import load_function
 from config import load_cylinder_flow_config, load_bc_config, load_facet_config
 
 # Load mesh and tags
@@ -235,7 +238,7 @@ bcs = define_bcs(mesher, spaces, load_bc_config("bcs.toml"))
 bcs_pert = define_bcs(mesher, spaces, load_bc_config("bcs_perturbation.toml"))
 
 # Load or compute baseflow
-baseflow = load_baseflow("baseflow/re_40", spaces)
+baseflow = load_function(Path("baseflow/re_40"), spaces)
 
 # Assemble eigensystem
 assembler = LinearizedNavierStokesAssembler(

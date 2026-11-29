@@ -98,6 +98,7 @@ This geometry illustrates flow separation and reattachment, and is commonly used
 BaseFlowSolver(
     spaces: FunctionSpaces,
     *,
+    re: float,
     bcs: BoundaryConditions | None = None,
     tags: MeshTags | None = None,
 )
@@ -109,7 +110,6 @@ Main interface for solving the steady Navier–Stokes equations.
 
 ```python
 solve(
-    re: float,
     *,
     ramp: bool = False,
     steps: int = 3,
@@ -123,8 +123,7 @@ solve(
 ) -> dfem.Function
 ```
 
-* **`re`** – Target Reynolds number.
-* **`ramp`**, **`steps`** – If enabled, solves a sequence of increasing $\text{Re}$ values from 1.0 to `re`.
+* **`ramp`**, **`steps`** – If enabled, solves a sequence of increasing $\text{Re}$ values from 1.0 to the target `re` given at construction.
 * **`damping_factor`** – Controls damping in Newton updates.
 See [Nonlinear Solver](solver-nonlinear.md).
 * **`show_plot`** – Toggle optional visualization
@@ -149,10 +148,10 @@ Useful for validation and quantitative comparison of baseflow results.
 
 Baseflow import and export is implemented for serial runs only.
 
-#### `export_baseflow`
+#### `export_function`
 
 ```python
-export_baseflow(baseflow: dfem.Function, output_folder: Path, *, linear_velocity_ok: bool = False)
+export_function(function: dfem.Function, output_folder: Path, *, linear_velocity_ok: bool = False, name: str = "baseflow")
 ```
 
 * Exports velocity and pressure components separately as PETSc binary files.
@@ -162,10 +161,10 @@ export_baseflow(baseflow: dfem.Function, output_folder: Path, *, linear_velocity
 > **Warning:** Do not use in parallel.
 > Mixed function layouts are not portable across ranks.
 
-#### `load_baseflow`
+#### `load_function`
 
 ```python
-load_baseflow(input_folder: Path, spaces: FunctionSpaces) -> dfem.Function
+load_function(input_folder: Path, spaces: FunctionSpaces, *, name: str = "baseflow") -> dfem.Function
 ```
 
 * Loads previously exported baseflow.
@@ -177,22 +176,21 @@ load_baseflow(input_folder: Path, spaces: FunctionSpaces) -> dfem.Function
 ```python
 from Meshing import Mesher, Geometry
 from FEM.spaces import define_spaces, FunctionSpaceType
-from FEM.bcs import define_bcs, BoundaryCondition
+from FEM.bcs import define_bcs
 from Solver.baseflow import BaseFlowSolver
 
 mesher = Mesher.from_geometry(Geometry.CYLINDER_FLOW, cfg)
 mesher.mark_boundary_facets(marker_fn)
 
 spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)
-bcs = define_bcs(mesher, spaces, [BoundaryCondition.from_config(c) for c in cfg_bcs])
+bcs = define_bcs(mesher, spaces, cfg_bcs)
 
-solver = BaseFlowSolver(spaces, bcs=bcs)
+solver = BaseFlowSolver(spaces, re=80.0, bcs=bcs, tags=mesher.facet_tags)
 baseflow = solver.solve(
-    re=80.0,
     ramp=True,
     steps=5,
     damping_factor=0.8,
-    show_plots=True,
+    show_plot=True,
 )
 ```
 
