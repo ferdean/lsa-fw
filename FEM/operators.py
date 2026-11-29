@@ -199,7 +199,7 @@ class StokesAssembler(BaseAssembler):
         bform = (
             1 / self._re * inner(grad(self._u), grad(self._v)) * dx
             - inner(self._p, div(self._v)) * dx
-            + inner(self._q, div(self._u)) * dx
+            + inner(div(self._u), self._q) * dx
         )
 
         lform = inner(self._f, self._v) * dx
@@ -272,7 +272,7 @@ class VariationalForms:
 
     @staticmethod
     def divergence(u: Argument, q: Argument) -> Form:
-        return inner(q, div(u)) * dx
+        return inner(div(u), q) * dx
 
     @staticmethod
     def forcing(f: dfem.Function, v: Argument) -> Form:
