@@ -13,6 +13,7 @@ tests.py
 *.vtk
 *.pvtu
 *.csv
+!scripts/figures/data/*.csv
 *.log
 !tests/FEM/test_data/test_mesh.h5
 !tests/FEM/test_data/test_mesh.xdmf

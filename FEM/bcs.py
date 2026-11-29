@@ -349,7 +349,7 @@ def _to_vector_constant(
         raise ValueError(
             f"Vector value must have length {dim}, got shape {tuple(arr.shape)}"
         )
-    return dfem.Constant(mesh, arr)
+    return dfem.Constant(mesh, arr.astype(Scalar))
 
 
 def _to_scalar_constant(mesh: dmesh.Mesh, value: Any) -> dfem.Constant:

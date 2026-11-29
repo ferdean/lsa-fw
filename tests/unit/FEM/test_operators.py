@@ -17,7 +17,7 @@ from FEM.operators import (
     StationaryNavierStokesAssembler,
 )
 from FEM.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
-from FEM.utils import iPETScMatrix
+from FEM.utils import Scalar, iPETScMatrix
 from Meshing.core import Mesher
 from Meshing.utils import Shape, iCellType
 
@@ -411,7 +411,9 @@ class TestStationaryAssembler:
             spaces=test_spaces,
             re=1.0,
             bcs=test_bcs,
-            f=dfem.Constant(test_spaces.velocity.mesh, (0.0, 0.0)),
+            f=dfem.Constant(
+                test_spaces.velocity.mesh, np.array((0.0, 0.0), dtype=Scalar)
+            ),
         )
         _, b0 = zero_rhs_assembler.get_matrix_forms()
 
@@ -419,7 +421,9 @@ class TestStationaryAssembler:
             spaces=test_spaces,
             re=1.0,
             bcs=test_bcs,
-            f=dfem.Constant(test_spaces.velocity.mesh, (1.0, 0.0)),
+            f=dfem.Constant(
+                test_spaces.velocity.mesh, np.array((1.0, 0.0), dtype=Scalar)
+            ),
         )
         _, b1 = nonzero_rhs_assembler.get_matrix_forms()
 

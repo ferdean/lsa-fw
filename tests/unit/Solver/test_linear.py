@@ -17,6 +17,7 @@ from FEM.bcs import (
 )
 from FEM.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
 from FEM.operators import StokesAssembler
+from FEM.utils import Scalar
 from Meshing.core import Mesher
 from Meshing.utils import Shape, iCellType
 from Solver.linear import LinearSolver
@@ -69,7 +70,7 @@ def stokes_assembler_rhs(
     test_spaces: FunctionSpaces, test_bcs: BoundaryConditions
 ) -> StokesAssembler:
     """Stokes assembler with nonzero body force to guarantee a nontrivial RHS."""
-    f = dfem.Constant(test_spaces.velocity.mesh, (1.0, 0.0))
+    f = dfem.Constant(test_spaces.velocity.mesh, np.array((1.0, 0.0), dtype=Scalar))
     return StokesAssembler(spaces=test_spaces, bcs=test_bcs, re=1.0, f=f)
 
 
