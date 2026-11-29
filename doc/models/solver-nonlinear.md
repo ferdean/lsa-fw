@@ -124,7 +124,7 @@ Solve the nonlinear PDE system using Newton's method with PETSc SNES.
 
 ```python
 from FEM.operators import StationaryNavierStokesAssembler
-from Solver.nonlinear2 import NewtonSolver
+from Solver.nonlinear import NewtonSolver
 
 assembler = StationaryNavierStokesAssembler(spaces, bcs=bcs)
 solver = NewtonSolver(assembler, damping=0.8)

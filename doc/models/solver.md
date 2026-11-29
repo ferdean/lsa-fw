@@ -36,7 +36,7 @@ It leverages
 | -------------------------------- | ---------------------------------------------------------------------------- |
 | `baseflow.py`                    | Steady baseflow solver (Newton iterations for incompressible Navier–Stokes) |
 | `linear.py`                      | Wrappers for PETSc and SciPy linear solvers                                  |
-| `nonlinear.py` / `nonlinear2.py` | Interfaces for Newton-type nonlinear problem solvers                         |
+| `nonlinear.py`                   | Newton-type nonlinear solver based on PETSc SNES                             |
 | `eigen.py`                       | Generalized eigensolver based on SLEPc                                       |
 | `utils.py`                       | Shared solver utilities, enumerations, and helper classes                    |
 

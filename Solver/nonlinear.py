@@ -1,21 +1,29 @@
-"""LSA-FW Nonlinear Solver."""
+"""LSA-FW Nonlinear Solver.
+
+This module implements the nonlinear solvers for PDEs (e.g., stationary Navier-Stokes) via PETSc's SNES interface.
+Under the hood, it:
+
+  - Pre-allocates and reuses distributed PETSc matrix and vector for efficiency.
+  - Defines user-supplied residual and Jacobian callbacks.
+  - Leverages PETSc SNES for robust line-search, convergence monitoring, and MPI-aware parallel solves.
+  - Captures residual history for post-solve diagnostics and plotting.
+
+SNES provides C-level performance, built-in parallelization, and flexible tolerance and line-search options, while
+the solver stays compatible with LSA-FW's `BaseAssembler` and BC infrastructure.
+"""
 
 import logging
-import math
-from pathlib import Path
+from typing import Any
 
 import dolfinx.fem as dfem
 import matplotlib.pyplot as plt
 from dolfinx.fem.petsc import apply_lifting, assemble_matrix, assemble_vector, set_bc
-from matplotlib.ticker import MaxNLocator
 from mpi4py import MPI
 from petsc4py import PETSc
 
 from FEM.operators import BaseAssembler
-from FEM.utils import iPETScVector
+from FEM.utils import Scalar
 from lib.loggingutils import log_global, log_rank
-
-from .utils import iKSP
 
 logger = logging.getLogger(__name__)
 
@@ -30,145 +38,116 @@ for name in ("matplotlib.ticker", "matplotlib.font_manager", "matplotlib.pyplot"
 
 
 class NewtonSolver:
-    """Newton solver implementation, using PETSc for linear solves."""
+    """Newton solver implementation."""
 
-    def __init__(self, assembler: BaseAssembler) -> None:
+    def __init__(self, assembler: BaseAssembler, *, damping: float = 1.0) -> None:
         """Initialize."""
-        if MPI.COMM_WORLD.Get_size() > 1:
+        if not (0.0 < damping <= 1.0):
             log_global(
                 logger,
                 logging.WARNING,
-                "Use `Solver.nonlinear2` for MPI-aware solvers.",
+                "Damping factor %.2f out of (0,1]; using 1.0 (undamped).",
+                damping,
             )
+            damping = 1.0
+
+        self._configure_snes_opts(damping)
 
         self._assembler = assembler
         self._residual_history: list[float] = []
-        self._dwh = dfem.Function(assembler.spaces.mixed)
-        self._A, self._b = self._assembler.get_matrix_forms()
-        self._solver = iKSP(self._A, comm=assembler.spaces.mixed.mesh.comm)
+        self._A, self._b = assembler.get_matrix_forms()
+        self._snes = self._get_snes(assembler.spaces.mixed.mesh.comm)
 
-    def _reassemble(self) -> None:
-        with self._b.raw.localForm() as loc_b:
-            loc_b.set(0)
-        self._A.zero_all_entries()
-        assemble_matrix(
-            self._A.raw, self._assembler.jacobian, bcs=list(self._assembler.bcs)
-        )
-        self._A.assemble()
+    @staticmethod
+    def _configure_snes_opts(damping: float) -> None:
+        opts = PETSc.Options()
+        opts["ksp_type"] = "gmres"
+        # FIXME: This might be a bottleneck for larger-scale problems (e.g., 3D)
+        opts["pc_type"] = "lu"
+        opts["pc_factor_mat_solver_type"] = "mumps"
+        opts["snes_type"] = "newtonls"
+        opts["snes_linesearch_type"] = "basic"  # Basic backtracking LS
+        opts["snes_linesearch_damping"] = damping
 
-        assemble_vector(self._b.raw, self._assembler.residual)
-        self._b.ghost_update(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
-        self._b.scale(-1)
+    @staticmethod
+    def _get_snes(comm: MPI.Intercomm) -> PETSc.SNES:
+        snes = PETSc.SNES().create(comm=comm)
+        snes.setFromOptions()
+        return snes
 
-        apply_lifting(
-            self._b.raw,
-            [self._assembler.jacobian],
-            [list(self._assembler.bcs)],
-            x0=[self._assembler.sol.x.petsc_vec],
-            alpha=1.0,
-        )
-        set_bc(
-            self._b.raw,
-            [*self._assembler.bcs],
-            self._assembler.sol.x.petsc_vec,
-            1.0,
-        )
-        self._b.ghost_update(
-            addv=PETSc.InsertMode.INSERT_VALUES,
-            mode=PETSc.ScatterMode.FORWARD,
-        )
-
-    def _solve_linear(self) -> None:
-        self._solver.solve(self._b, iPETScVector(self._dwh.x.petsc_vec))
-        self._dwh.x.scatter_forward()
-
-    def solve(
-        self, *, max_it: int = 500, atol: float = 1e-5, damping_factor: float = 1.0
-    ) -> dfem.Function:
+    def solve(self, *, max_it: int = 500, tol: float = 1e-8) -> dfem.Function:
         """Solve the nonlinear problem."""
-        if not (0.0 < damping_factor <= 1.0):
+
+        log_global(logger, logging.INFO, "Newton solver started.")
+        self._residual_history.clear()
+
+        def _form_function(_: Any, x: PETSc.Vec, f: PETSc.Vec) -> None:
+            sol_vec = self._assembler.sol.x
+            with x.localForm() as x_local:
+                sol_vec.array[:] = x_local[:]
+            sol_vec.scatter_forward()
+
+            # Zero-out f then assemble residual (complex-safe)
+            with f.localForm() as loc:
+                loc.set(0)
+
+            assemble_vector(f, self._assembler.residual)
+
+            f.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
+            apply_lifting(
+                f,
+                [self._assembler.jacobian],
+                [list(self._assembler.dirichlet_bcs)],
+                x0=[sol_vec.petsc_vec],
+                alpha=Scalar(1.0),
+            )
+            set_bc(f, [*self._assembler.dirichlet_bcs], sol_vec.petsc_vec, Scalar(1.0))
+            f.ghostUpdate(
+                addv=PETSc.InsertMode.INSERT_VALUES, mode=PETSc.ScatterMode.FORWARD
+            )
+
+        def _form_jacobian(_: Any, x: PETSc.Vec, J: PETSc.Mat, *args) -> None:
+            sol_vec = self._assembler.sol.x
+            with x.localForm() as x_local:
+                sol_vec.array[:] = x_local[:]
+            sol_vec.scatter_forward()
+
+            J.zeroEntries()
+            # Assemble into the preallocated matrix; bc handling is complex-safe
+            assemble_matrix(
+                J, self._assembler.jacobian, bcs=list(self._assembler.dirichlet_bcs)
+            )
+            J.assemble()
+
+        self._snes.setFunction(_form_function, self._b.raw)
+        self._snes.setJacobian(_form_jacobian, self._A.raw, self._A.raw)
+        self._snes.setTolerances(atol=tol, rtol=tol, max_it=max_it)
+
+        def _monitor(_, its: int, norm: float) -> None:
+            log_rank(logger, logging.DEBUG, "Iteration %d - residual = %.2e", its, norm)
+            self._residual_history.append(norm)
+
+        self._snes.setMonitor(_monitor)
+
+        x = self._assembler.sol.x
+        self._snes.solve(None, x.petsc_vec)
+
+        iters = self._snes.getIterationNumber()
+        reason = self._snes.getConvergedReason()
+        converged = reason > 0
+        last_r = self._residual_history[-1] if self._residual_history else float("nan")
+        if not converged:
             log_global(
                 logger,
                 logging.WARNING,
-                "Damping factor should be in the (0, 1] range, but %.2f was given. Using 1.00 (undamped).",
-                damping_factor,
+                "Newton did not converge after %d iterations (last residual: %.6f, reason code: %d)",
+                iters,
+                last_r,
+                reason,
             )
-            damping_factor = 1.0
+        else:
+            log_global(
+                logger, logging.INFO, "Newton converged after %d iterations.", iters
+            )
 
-        log_global(logger, logging.DEBUG, "Newton solver started.")
-
-        it = 0
-        while it < max_it:
-            try:
-                self._reassemble()
-                self._solve_linear()
-                self._assembler.sol.x.array[:] += damping_factor * self._dwh.x.array
-
-                residual = self._dwh.x.petsc_vec.norm(0)
-
-                log_rank(
-                    logger,
-                    logging.DEBUG,
-                    "Iteration %d - residual = %.2e",
-                    it,
-                    residual,
-                )
-
-                self._residual_history.append(residual)
-
-                if residual < atol:
-                    return self._assembler.sol
-
-                if math.isinf(residual):
-                    log_rank(
-                        logger,
-                        logging.WARNING,
-                        "Residual became infinite; terminating early.",
-                    )
-                    break
-
-                it += 1
-                self._residual_history.append(residual)
-
-            except KeyboardInterrupt:
-                log_global(
-                    logger,
-                    logging.WARNING,
-                    "Solver was interrupted by the user. Newton did not fully converge (last residual: %.6f)",
-                    (
-                        self._residual_history[-1]
-                        if self._residual_history
-                        else float("nan")
-                    ),
-                )
-                break
-
-        log_global(
-            logger,
-            logging.WARNING,
-            "Newton did not converge after %d iterations (last residual: %.6f)",
-            it,
-            self._residual_history[-1] if self._residual_history else float("nan"),
-        )
-
-    def plot_residuals(
-        self, output_path: Path = Path(".") / "newton_residuals.png"
-    ) -> None:
-        """Plot the residuals and save them to disk."""
-        fig, ax = plt.subplots(figsize=(8, 5))
-        ax.semilogy(
-            self._residual_history, label="Newton residuals", color="k", linewidth=1.5
-        )
-        ax.set_xlabel("Iteration (-)")
-        ax.set_ylabel("Residual norm (-)")
-        ax.xaxis.set_major_locator(MaxNLocator(integer=True))
-        ax.grid(which="major", linestyle="-", linewidth=0.8)
-        ax.minorticks_on()
-        ax.grid(which="minor", linestyle=":", color="gray", linewidth=0.5)
-        ax.tick_params(which="major", direction="in", length=3, width=0.5)
-        ax.tick_params(which="minor", direction="in", length=1.25, width=0.5)
-        fig.tight_layout()
-        fig.savefig(output_path, dpi=330)
-        plt.close(fig)
-
-        log_global(logger, logging.INFO, "Residual plot saved to %s", output_path)
+        return self._assembler.sol

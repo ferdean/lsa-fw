@@ -48,7 +48,7 @@ from lib.cache import CacheStore
 from lib.loggingutils import log_global
 
 from .linear import LinearSolver
-from .nonlinear2 import NewtonSolver
+from .nonlinear import NewtonSolver
 
 logger = logging.getLogger(__name__)
 
