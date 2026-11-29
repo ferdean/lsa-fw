@@ -15,7 +15,7 @@ from pathlib import Path
 from mpi4py import MPI
 
 from config import load_bc_config, load_facet_config
-from FEM.bcs import BoundaryCondition, define_bcs
+from FEM.bcs import define_bcs
 from FEM.operators import LinearizedNavierStokesAssembler
 from FEM.spaces import FunctionSpaceType, define_spaces
 from lib.loggingutils import setup_logging
@@ -47,17 +47,13 @@ t2 = time.perf_counter_ns()
 _TIMERS["spaces_def_ns"] = t2 - t1
 
 # Load boundary conditions
-bc_cfgs = [
-    BoundaryCondition.from_config(cfg) for cfg in load_bc_config(_CFG_DIR / "bcs.toml")
-]
-bcs = define_bcs(mesher, spaces, bc_cfgs)
+bcs = define_bcs(mesher, spaces, load_bc_config(_CFG_DIR / "bcs.toml"))
 t3 = time.perf_counter_ns()
 _TIMERS["bcs_def_ns"] = t3 - t2
 
 # Compute baseflow
-baseflow_solver = BaseFlowSolver(spaces, bcs=bcs)
+baseflow_solver = BaseFlowSolver(spaces, re=_RE, bcs=bcs, tags=mesher.facet_tags)
 baseflow = baseflow_solver.solve(
-    _RE,
     ramp=True,
     steps=1,
     damping_factor=1.0,  # Undamped Newton solve
@@ -68,7 +64,7 @@ _TIMERS["baseflow_compute_ns"] = t4 - t3
 
 # Assembler eigenproblem
 assembler = LinearizedNavierStokesAssembler(
-    base_flow=baseflow, spaces=spaces, re=_RE, bcs=bcs
+    base_flow=baseflow, spaces=spaces, re=_RE, bcs=bcs, tags=mesher.facet_tags
 )
 A, M = assembler.assemble_eigensystem()
 t5 = time.perf_counter_ns()

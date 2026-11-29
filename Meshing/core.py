@@ -226,7 +226,7 @@ class Mesher:
         try:
             format = Format.from_path(path)
         except ValueError as e:
-            raise ValueError("Format is not a supported import type.") from e
+            raise ValueError("Format is not a supported export type.") from e
 
         path.parent.mkdir(parents=True, exist_ok=True)
 

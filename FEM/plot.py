@@ -17,14 +17,13 @@ from matplotlib.tri import Triangulation
 from mpi4py import MPI
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from scipy.interpolate import griddata
-from scipy.sparse import csr_matrix  # type:ignore[import-untyped]
+from scipy.sparse import csr_matrix  # type: ignore[import-untyped]
 
 from FEM.spaces import FunctionSpaces, define_spaces, FunctionSpaceType
 from Meshing.plot import PlotMode
 from lib.loggingutils import log_global
 
 from .utils import iPETScBlockMatrix, iPETScMatrix
-
 
 for log in ("matplotlib", "PIL.PngImagePlugin"):
     logging.getLogger(log).setLevel(logging.ERROR)
@@ -215,7 +214,7 @@ def _plot_mixed_function_pyvista(
         )
         idx = np.nonzero(mask)[0]
         grid_u = grid_u.extract_points(
-            idx, adjacent_cells=True  # type:ignore[arg-type]
+            idx, adjacent_cells=True  # type: ignore[arg-type]
         )
 
     plotter_u = pyvista.Plotter()
@@ -232,7 +231,7 @@ def _plot_mixed_function_pyvista(
         cmap=cmap,
     )
     plotter_u.add_mesh(glyphs)
-    plotter_u.view_xy()  # type:ignore[call-arg]
+    plotter_u.view_xy()  # type: ignore[call-arg]
     plotter_u.show()
 
     grid_p = pyvista.UnstructuredGrid(c_p, ct_p, x_p)
@@ -247,7 +246,7 @@ def _plot_mixed_function_pyvista(
         )
         idx = np.nonzero(mask)[0]
         grid_p = grid_p.extract_points(
-            idx, adjacent_cells=True  # type:ignore[arg-type]
+            idx, adjacent_cells=True  # type: ignore[arg-type]
         )
     plotter_p = pyvista.Plotter()
     if title:
@@ -259,7 +258,7 @@ def _plot_mixed_function_pyvista(
         cmap=cmap,  # type: ignore[arg-type]
         clim=[-np.abs(p_all).max(), np.abs(p_all).max()],
     )
-    plotter_p.view_xy()  # type:ignore[call-arg]
+    plotter_p.view_xy()  # type: ignore[call-arg]
     plotter_p.show()
 
 

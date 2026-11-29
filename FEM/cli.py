@@ -27,6 +27,7 @@ import logging
 from pathlib import Path
 
 import dolfinx.fem as dfem
+from dolfinx.mesh import MeshTags
 from rich.console import Console
 
 from config import load_bc_config
@@ -38,7 +39,7 @@ from FEM.utils import iPETScMatrix
 from lib.loggingutils import log_global, setup_logging
 from Meshing.core import Mesher
 from Meshing.plot import PlotMode
-from Solver.baseflow import BaseFlowSolver, load_baseflow
+from Solver.baseflow import BaseFlowSolver, load_function
 
 console: Console = Console()
 logger: logging.Logger = logging.getLogger(__name__)
@@ -58,15 +59,16 @@ def _get_baseflow(
     re: float,
     bcs: BoundaryConditions,
     *,
+    tags: MeshTags | None = None,
     show_plot: bool = False,
 ) -> dfem.Function:
     """Load baseflow from disk or compute it if not provided."""
     if base_flow_path:
         log_global(logger, logging.INFO, "Loading baseflow from '%s'", base_flow_path)
-        u_base = load_baseflow(base_flow_path, spaces)
+        u_base = load_function(base_flow_path, spaces)
     else:
         log_global(logger, logging.INFO, "Computing baseflow from scratch (Re=%g).", re)
-        u_base = BaseFlowSolver(spaces, bcs=bcs).solve(re=re)
+        u_base = BaseFlowSolver(spaces, re=re, bcs=bcs, tags=tags).solve()
 
     if show_plot:
         plot_mixed_function(u_base, PlotMode.INTERACTIVE, scale=0.0, title="Baseflow")
@@ -104,10 +106,19 @@ def assemble_fem(args: argparse.Namespace) -> None:
         raise ValueError("Boundary condition config (--bcs) must be provided.")
 
     # Baseflow
-    base_flow = _get_baseflow(spaces, args.base_flow, args.re, bcs, show_plot=args.plot)
+    base_flow = _get_baseflow(
+        spaces,
+        args.base_flow,
+        args.re,
+        bcs,
+        tags=mesher.facet_tags,
+        show_plot=args.plot,
+    )
 
     # Assembly
-    assembler = LinearizedNavierStokesAssembler(base_flow, spaces, args.re, bcs=bcs)
+    assembler = LinearizedNavierStokesAssembler(
+        base_flow, spaces, args.re, bcs=bcs, tags=mesher.facet_tags
+    )
     A, M = assembler.assemble_eigensystem()
     _export_matrices(A, M, output_path / "matrices")
 

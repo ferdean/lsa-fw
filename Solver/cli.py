@@ -47,7 +47,7 @@ from lib.loggingutils import log_global, setup_logging
 from Meshing.core import Mesher
 from Meshing.geometries import Geometry
 
-from .baseflow import BaseFlowSolver, export_baseflow
+from .baseflow import BaseFlowSolver, export_function
 from .eigen import EigensolverConfig, EigenSolver
 from .utils import iEpsProblemType, iEpsWhich, iSTType, PreconditionerType
 
@@ -78,9 +78,8 @@ def _run_baseflow(args: argparse.Namespace) -> None:
     bc_cfgs = load_bc_config(args.bc_config)
     bcs = define_bcs(mesher, spaces, bc_cfgs)
 
-    solver = BaseFlowSolver(spaces, bcs=bcs)
+    solver = BaseFlowSolver(spaces, re=args.re, bcs=bcs, tags=mesher.facet_tags)
     solver.solve(
-        args.re,
         ramp=args.steps > 1,
         steps=args.steps,
         max_it=args.max_it,
@@ -123,9 +122,8 @@ def _run_assemble(args: argparse.Namespace) -> None:
     else:
         bcs_perturb = bcs
 
-    solver = BaseFlowSolver(spaces, bcs=bcs, tags=mesher.facet_tags)
+    solver = BaseFlowSolver(spaces, re=args.re, bcs=bcs, tags=mesher.facet_tags)
     baseflow = solver.solve(
-        args.re,
         ramp=args.steps > 1,
         steps=args.steps,
         max_it=args.max_it,
@@ -138,7 +136,7 @@ def _run_assemble(args: argparse.Namespace) -> None:
     )
 
     if args.export_baseflow:
-        export_baseflow(baseflow, args.export_baseflow)
+        export_function(baseflow, args.export_baseflow)
 
     assembler = LinearizedNavierStokesAssembler(
         baseflow,
@@ -147,7 +145,7 @@ def _run_assemble(args: argparse.Namespace) -> None:
         bcs=bcs_perturb,
         tags=mesher.facet_tags,
     )
-    A, M = assembler.assemble_eigensystem(cache=cache)
+    A, M = assembler.assemble_eigensystem()
 
     if args.matrix_dir:
         args.matrix_dir.mkdir(parents=True, exist_ok=True)
@@ -165,7 +163,7 @@ def _run_eigen(args: argparse.Namespace) -> None:
         atol=args.atol,
         max_it=args.max_it,
     )
-    es = EigenSolver(cfg, A, M, check_hermitian=not args.no_check)
+    es = EigenSolver(A, M, cfg, check_hermitian=not args.no_check)
 
     if args.which:
         es.solver.set_which_eigenpairs(args.which)
@@ -281,7 +279,6 @@ def main() -> None:
     asm.add_argument(
         "--plot-scale", type=float, default=0.01, help="Velocity plot scale factor"
     )
-    asm.add_argument("--use-sponge", action="store_true", help="Apply sponge damping")
     asm.add_argument(
         "--matrix-dir",
         type=Path,
@@ -327,7 +324,11 @@ def main() -> None:
         choices=list(iSTType),
         help="Spectral transform type",
     )
-    eig.add_argument("--st-target", type=float, help="Spectral transform target value")
+    eig.add_argument(
+        "--st-target",
+        type=complex,
+        help="Spectral transform target value, e.g. 0.05+0.74j",
+    )
     eig.add_argument(
         "--st-pc-type",
         type=lambda s: PreconditionerType[s.upper()],

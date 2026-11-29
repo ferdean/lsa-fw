@@ -359,5 +359,3 @@ class LinearSolver:
         plt.close(fig)
 
         log_global(logger, logging.INFO, "KSP residual plot saved to %s", output_path)
-
-
