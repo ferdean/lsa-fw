@@ -30,4 +30,4 @@ if [[ "${1:-}" != "--skip-tests" ]]; then
     run_tests complex
     run_tests real
 fi
-run_baseline real assemble && run_baseline complex eigen
+run_baseline real assemble && run_baseline complex eigen && rm -rf "$out/matrices"
