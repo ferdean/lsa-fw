@@ -483,6 +483,7 @@ class LinearizedNavierStokesAssembler(BaseAssembler):
             A_raw = assemble_matrix(
                 dfem.form(a, dtype=Scalar), bcs=list(self.dirichlet_bcs)
             )
+            A_raw.assemble()
             self._mat_cache[key] = iPETScMatrix(A_raw)
 
         return self._mat_cache[key]
@@ -504,6 +505,7 @@ class LinearizedNavierStokesAssembler(BaseAssembler):
             M_raw = assemble_matrix(
                 dfem.form(a_mass, dtype=Scalar), bcs=list(self.dirichlet_bcs)
             )
+            M_raw.assemble()
             self._mat_cache[key] = iPETScMatrix(M_raw)
 
         return self._mat_cache[key]

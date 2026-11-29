@@ -609,9 +609,10 @@ class iPETScMatrix:
     def get_nullspace(self) -> iPETScNullSpace | None:
         """Retrieve attached nullspace."""
         try:
-            return iPETScNullSpace(self.raw.getNullSpace())
+            raw = self.raw.getNullSpace()
         except Exception:
             return None
+        return iPETScNullSpace(raw) if raw.handle else None
 
     def export(self, path: Path) -> None:
         """Export the matrix to disk.
@@ -974,7 +975,7 @@ class iComplexPETScVector:
         # came through as dense only where needed
         nz = np.nonzero(arr)[0]
         for i in nz:
-            real[i] = arr[i].real
+            real[i] = arr[i] if _IS_COMPLEX_BUILD else arr[i].real
             if imag is not None:
                 imag[i] = arr[i].imag
 

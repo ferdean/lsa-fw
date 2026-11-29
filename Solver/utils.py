@@ -242,8 +242,19 @@ class iEpsSolver:
         self._eps.setWhichEigenpairs(which.to_slepc())
 
     def set_target(self, sigma: float | complex) -> None:
-        """Set spectral transformation shift (target)."""
-        self._eps.setTarget(Scalar(sigma))
+        """Set spectral transformation shift (target).
+
+        A real PETSc build only accepts real targets; complex targets require the complex build.
+        """
+        target = complex(sigma)
+        if _IS_COMPLEX_BUILD:
+            self._eps.setTarget(Scalar(target))
+            return
+        if target.imag != 0.0:
+            raise ValueError(
+                f"Complex target {sigma} requires the complex PETSc build."
+            )
+        self._eps.setTarget(Scalar(target.real))
 
     def set_interval(self, a: float, b: float) -> None:
         """Compute eigenvalues in real interval [a, b]."""
