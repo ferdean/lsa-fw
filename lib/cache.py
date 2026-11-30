@@ -1,4 +1,4 @@
-"""Simple XDMF/HDF5 caching utilities."""
+"""Simple XDMF caching utilities for meshes and functions."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ import dolfinx.fem as dfem
 import dolfinx.io as dio
 import dolfinx.mesh as dmesh
 from mpi4py import MPI
-from petsc4py import PETSc
 
 from lib.loggingutils import log_global
 
@@ -87,23 +86,3 @@ class CacheStore:
         path = self._path(key, "xdmf")
         with dio.XDMFFile(comm, str(path), "w") as xdmf:
             xdmf.write_function(fn)
-
-    def load_matrix(
-        self, key: str, comm: MPI.Comm = PETSc.COMM_WORLD
-    ) -> PETSc.Mat | None:
-        path = self._path(key, "h5")
-        if not path.exists():
-            return None
-        viewer = PETSc.Viewer().createHDF5(str(path), "r", comm=comm)
-        mat = PETSc.Mat().create(comm=comm)
-        mat.load(viewer)
-        viewer.destroy()
-        return mat
-
-    def save_matrix(
-        self, key: str, mat: PETSc.Mat, comm: MPI.Comm = PETSc.COMM_WORLD
-    ) -> None:
-        path = self._path(key, "h5")
-        viewer = PETSc.Viewer().createHDF5(str(path), "w", comm=comm)
-        mat.save(viewer)
-        viewer.destroy()

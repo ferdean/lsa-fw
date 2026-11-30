@@ -1,10 +1,10 @@
-#!/dolfinx-env/bin/python3
-
 """MPI performance analysis for cube.py: measures wall-clock time and memory usage."""
 
 import argparse
 import logging
+import os
 import pathlib
+import sys
 import time
 from subprocess import PIPE
 
@@ -19,8 +19,9 @@ setup_logging(verbose=True, output_path=pathlib.Path(".") / "log_parallel.log")
 
 MPI_EXEC = "mpirun"
 MPI_FLAG = "-n"
-INTERPRETER = "/dolfinx-env/bin/python3"
-SCRIPT = "/workspaces/lsa-fw/.examples/cube.py"
+ROOT = pathlib.Path(__file__).parents[2]
+INTERPRETER = sys.executable
+SCRIPT = ROOT / "examples" / "cube.py"
 RESULTS_FILE = pathlib.Path(__file__).parent / "data" / "mpi_analysis.csv"
 
 
@@ -93,7 +94,7 @@ def main() -> None:
                 args.repeats,
                 n,
             )
-            cmd = [MPI_EXEC, MPI_FLAG, str(n), INTERPRETER, SCRIPT]
+            cmd = [MPI_EXEC, MPI_FLAG, str(n), INTERPRETER, str(SCRIPT)]
 
             # Launch MPI run under psutil to monitor memory
             proc = psutil.Popen(
@@ -101,6 +102,8 @@ def main() -> None:
                 stdout=PIPE,
                 stderr=PIPE,
                 text=True,
+                cwd=ROOT,
+                env={**os.environ, "PYTHONPATH": str(ROOT)},
             )
             start_ns = time.perf_counter_ns()
             peak_rss = peak_vms = 0

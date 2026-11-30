@@ -1,7 +1,7 @@
 """Cylinder flow baseline.
 
 Recompute mesh sizes, base-flow quantities and leading eigenvalues of the 2D cylinder case with the settings of the
-scripts in `.examples/`, and compare them with the values behind the thesis draft of 2026-08-20, stored in
+scripts in `examples/`, and compare them with the values behind the thesis draft of 2026-08-20, stored in
 `cylinder_reference.json`. Results are written after every step to `out/baseline/cylinder_baseline.json`.
 
 As in the August workflow, the operators are assembled in the real build and exported as MatrixMarket files, and the

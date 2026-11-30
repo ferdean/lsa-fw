@@ -47,7 +47,7 @@ def plot_mesh(
     mesh_to_plot, tags_to_plot = mesh, tags
 
     if mpi_comm.size > 1:
-        local_mesh, tags_to_plot = _gather_mesh_from_ranks(mesh, tags)
+        local_mesh, tags_to_plot = gather_mesh_from_ranks(mesh, tags)
         if mpi_comm.rank != 0 or local_mesh is None:
             return
         mesh_to_plot = local_mesh
@@ -248,7 +248,7 @@ def _add_facet_tags(
         )
 
 
-def _gather_mesh_from_ranks(
+def gather_mesh_from_ranks(
     mesh: Mesh, tags: MeshTags | None
 ) -> tuple[Mesh, MeshTags | None] | tuple[None, None]:
     """Gather mesh and tags to rank 0 via XDMF round-trip, preserving tag names and dims."""

@@ -254,5 +254,5 @@ A, M = assembler.assemble_eigensystem()
 ## Notes
 
 * Matrices are cached automatically after first assembly.
-* Use `CacheStore` to persist matrices across runs.
+* Export `A` and `M` with `iPETScMatrix.export` to reuse them across runs.
 * Periodic constraints are applied after assembly.

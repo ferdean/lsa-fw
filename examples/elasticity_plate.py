@@ -13,7 +13,6 @@ from Elasticity.operators import ElasticityEigenAssembler
 from Elasticity.plot import (
     DisplacementPlotConfig,
     plot_displacement,
-    # save_displacement,
 )
 from Elasticity.spaces import define_space
 from Elasticity.utils import (
@@ -50,7 +49,7 @@ __show_plots__ = False
 logger = logging.getLogger(__name__)
 setup_logging(verbose=True)
 
-facet_cfg = load_facet_config(Path(__file__).parent / "config" / "facets.toml")
+facet_cfg = load_facet_config(Path("config_files") / "3D" / "plate" / "facets.toml")
 
 mesher = Mesher(
     shape=Shape.BOX,

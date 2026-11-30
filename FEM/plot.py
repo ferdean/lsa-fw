@@ -270,6 +270,43 @@ def _normalize_to_unit_abs(a: np.ndarray) -> np.ndarray:
     return np.clip(a / m, -1.0, 1.0)
 
 
+def linearize_mixed_function(
+    mixed_function: dfem.Function,
+) -> tuple[dfem.Function, dfem.Function]:
+    """Split a mixed function and interpolate both parts onto P1 if they are of higher degree."""
+    u_h, p_h = mixed_function.split()
+    if u_h.function_space.ufl_element().degree <= 1:
+        return u_h, p_h
+
+    linear = define_spaces(
+        mixed_function.function_space.mesh, type=FunctionSpaceType.SIMPLE
+    )
+    u = dfem.Function(linear.velocity)
+    p = dfem.Function(linear.pressure)
+    u.interpolate(u_h)
+    p.interpolate(p_h)
+    return u, p
+
+
+def linear_triangulation(
+    function_space: dfem.FunctionSpace,
+) -> tuple[Triangulation, np.ndarray]:
+    """Build a matplotlib triangulation from the linear triangle cells of a function space."""
+    cells, cell_types, coords = vtk_mesh(function_space)
+    triangle_cells = []
+    i = 0
+    for cell_type in cell_types:
+        n = cells[i]
+        if cell_type == 5:
+            triangle_cells.append(cells[i + 1 : i + 1 + n])
+        i += n + 1
+    if not triangle_cells:
+        raise RuntimeError("No linear triangle cells found.")
+
+    xy = coords[:, :2]
+    return Triangulation(xy[:, 0], xy[:, 1], np.array(triangle_cells)), xy
+
+
 def _plot_mixed_function_matplotlib(
     mixed_function: dfem.Function,
     output_path: Path,
@@ -286,33 +323,8 @@ def _plot_mixed_function_matplotlib(
             logger, logging.WARNING, "Static plotting requires serial execution."
         )
 
-    u_h, p_h = mixed_function.split()
-    if u_h.function_space.ufl_element().degree > 1:
-        linear = define_spaces(mesh, type=FunctionSpaceType.SIMPLE)
-        u = dfem.Function(linear.velocity)
-        p = dfem.Function(linear.pressure)
-        u.interpolate(u_h)
-        p.interpolate(p_h)
-    else:
-        u, p = u_h, p_h
-
-    cells, cell_types, coords = vtk_mesh(u.function_space)
-    tri_indices = np.where(cell_types == 5)[0]
-    triangle_cells = []
-    i = 0
-    tri_id = 0
-    while i < len(cells):
-        n = cells[i]
-        if tri_id in tri_indices:
-            triangle_cells.append(cells[i + 1 : i + 1 + n])
-        i += n + 1
-        tri_id += 1
-    if not triangle_cells:
-        raise RuntimeError("No linear triangle cells found.")
-
-    triangles = np.array(triangle_cells)
-    xy = coords[:, :2]
-    tri = Triangulation(xy[:, 0], xy[:, 1], triangles)
+    u, p = linearize_mixed_function(mixed_function)
+    tri, xy = linear_triangulation(u.function_space)
 
     u_vals = as_real(u.x.array.reshape((-1, 2)))
     ux_vals = u_vals[:, 0]  # Only x-component is visualized

@@ -12,7 +12,7 @@ from matplotlib.ticker import MaxNLocator, AutoMinorLocator
 
 from Meshing.core import Mesher
 from Meshing.utils import Geometry
-from Meshing.plot import _gather_mesh_from_ranks
+from Meshing.plot import gather_mesh_from_ranks
 from Meshing.adapt import adapt_mesh
 from config import load_bc_config, load_cylinder_flow_config, load_facet_config
 from lib.loggingutils import log_global, setup_logging
@@ -47,7 +47,7 @@ def _mesh_segments_2d(mesh: Mesh) -> np.ndarray:
         raise NotImplementedError("Only 2D meshes supported.")
     comm = mesh.comm
     if comm.size > 1:
-        gathered, _ = _gather_mesh_from_ranks(mesh, tags=None)
+        gathered, _ = gather_mesh_from_ranks(mesh, tags=None)
         if comm.rank != 0:
             return np.empty((0, 2, 2))
         mesh = gathered  # type: ignore[assignment]

@@ -1,5 +1,3 @@
-#!/dolfinx-env/bin/python3
-
 """Solve the baseflow of the canonical unit cube problem (instrumented for performance determination).
 
 Refer to ./tests/performance for further details.
@@ -70,6 +68,6 @@ A, M = assembler.assemble_eigensystem()
 t5 = time.perf_counter_ns()
 _TIMERS["assemble_ns"] = t5 - t4
 
-# Print on stdout (ref. tests/test_parallel.py)
+# Print on stdout (ref. tests/performance/run_parallel.py)
 if MPI.COMM_WORLD.Get_rank() == 0:
     print(json.dumps(_TIMERS))

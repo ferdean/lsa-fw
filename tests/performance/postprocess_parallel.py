@@ -12,7 +12,7 @@ import pandas as pd
 
 def _parse_args():
     p = argparse.ArgumentParser(
-        description="Post-processor of test_parallel.py with phase breakdown"
+        description="Post-processor of run_parallel.py with phase breakdown"
     )
     p.add_argument(
         "-i",

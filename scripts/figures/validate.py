@@ -6,11 +6,14 @@ from typing import Final, Literal, Sequence
 
 import dolfinx.fem as dfem
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-from dolfinx.plot import vtk_mesh
-from FEM.plot import as_real, plot_mixed_function
-from FEM.spaces import FunctionSpaceType, define_spaces
+from FEM.plot import (
+    as_real,
+    linear_triangulation,
+    linearize_mixed_function,
+    plot_mixed_function,
+)
+from FEM.spaces import define_spaces
 from Meshing.core import Mesher
 from Meshing.plot import PlotMode
 from Meshing.utils import Geometry
@@ -19,7 +22,6 @@ from config import load_cylinder_flow_config
 from lib.loggingutils import setup_logging
 from matplotlib.patches import Circle
 from matplotlib.ticker import MaxNLocator, ScalarFormatter
-from matplotlib.tri import Triangulation
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from scripts.figures.mesh_quality import print_mesh_summary
@@ -297,35 +299,8 @@ def _plot_receptivity(
     if mesh.geometry.dim != 2:
         raise ValueError("Only 2D domains are supported for static plots.")
 
-    unused_h, receptivity_h = mixed_function.split()
-
-    if unused_h.function_space.ufl_element().degree > 1:
-        linear = define_spaces(mesh, type=FunctionSpaceType.SIMPLE)
-        unused = dfem.Function(linear.velocity)
-        receptivity = dfem.Function(linear.pressure)
-        unused.interpolate(unused_h)
-        receptivity.interpolate(receptivity_h)
-    else:
-        unused, receptivity = unused_h, receptivity_h
-
-    cells, cell_types, coords = vtk_mesh(unused.function_space)
-
-    triangle_cells: list[np.ndarray] = []
-    i = 0
-    cell_id = 0
-    while i < len(cells):
-        n = cells[i]
-        if cell_types[cell_id] == 5:
-            triangle_cells.append(cells[i + 1 : i + 1 + n])
-        i += n + 1
-        cell_id += 1
-
-    if not triangle_cells:
-        raise RuntimeError("No linear triangle cells found.")
-
-    triangles = np.array(triangle_cells)
-    xy = coords[:, :2]
-    tri = Triangulation(xy[:, 0], xy[:, 1], triangles)
+    unused, receptivity = linearize_mixed_function(mixed_function)
+    tri, xy = linear_triangulation(unused.function_space)
 
     receptivity_vals = as_real(receptivity.x.array)
 

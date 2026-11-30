@@ -1,4 +1,4 @@
-"""Collect the eigenvalues written by `.examples/eigenvalues.py` into `sigma_vs_re.csv`."""
+"""Collect the eigenvalues written by `examples/eigenvalues.py` into `sigma_vs_re.csv`."""
 
 import math
 from pathlib import Path
