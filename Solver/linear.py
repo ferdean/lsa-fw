@@ -139,9 +139,7 @@ class LinearSolver:
             log_rank(
                 logger, logging.DEBUG, "Assembling system matrix and RHS for SciPy LU"
             )
-            A_petsc, b_petsc = self.assembler.get_matrix_forms()
-            A_petsc.assemble()
-            b_petsc.ghost_update()
+            A_petsc, b_petsc = self._assemble_system()
             As = A_petsc.as_scipy_array().tocsc()
             bs = b_petsc.raw.array.copy()
             self._scipy_cache[cache_key] = (As, bs)
@@ -221,6 +219,16 @@ class LinearSolver:
             enable_monitor=enable_monitor,
         )
 
+    def _assemble_system(self) -> tuple[iPETScMatrix, iPETScVector]:
+        A, b = self.assembler.get_matrix_forms()
+        if not isinstance(b, iPETScVector):
+            raise TypeError(
+                "LinearSolver requires an assembler that returns a right-hand side vector."
+            )
+        A.assemble()
+        b.ghost_update()
+        return A, b
+
     def _solve(
         self,
         ksp_type: KSPType,
@@ -246,9 +254,7 @@ class LinearSolver:
                 "Assembling system matrix and RHS for %s solve",
                 ksp_type.name,
             )
-            A, b = self.assembler.get_matrix_forms()
-            A.assemble()
-            b.ghost_update()
+            A, b = self._assemble_system()
 
             x = iPETScVector(self.assembler.sol.x.petsc_vec)
             x.raw.set(0.0)

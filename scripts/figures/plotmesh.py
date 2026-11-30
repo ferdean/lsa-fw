@@ -132,7 +132,11 @@ def _draw_mesh_on_ax(
     ax.set_aspect("equal", adjustable="box")
     ax.set_facecolor("none")
     lc = LineCollection(
-        segments, linewidths=linewidth, colors="black", antialiased=True, clip_on=True
+        segments,  # type: ignore[arg-type]
+        linewidths=linewidth,
+        colors="black",
+        antialiased=True,
+        clip_on=True,
     )
     ax.add_collection(lc)
     return dx, dy

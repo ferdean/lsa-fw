@@ -212,7 +212,9 @@ class ElasticityEigenAssembler:
         return self._material_properties
 
     @staticmethod
-    def _extract_bcs(bcs: BoundaryConditions | None) -> list[dfem.DirichletBC]:
+    def _extract_bcs(
+        bcs: list[tuple[int, dfem.DirichletBC]] | None,
+    ) -> list[dfem.DirichletBC]:
         return [bc for (_, bc) in bcs] if bcs is not None else []
 
     @staticmethod

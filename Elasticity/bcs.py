@@ -16,7 +16,7 @@ import numpy as np
 class BoundaryConditions:
     """Generic boundary conditions collector."""
 
-    dirichlet: list[dfem.DirichletBC] = field(default_factory=list)
+    dirichlet: list[tuple[int, dfem.DirichletBC]] = field(default_factory=list)
     neumann: list[tuple[int, dfem.Function]] = field(default_factory=list)
     robin: list[tuple[int, dfem.Constant, dfem.Function]] = field(default_factory=list)
 

@@ -162,7 +162,7 @@ def compute_density_sensitivity_fd(
     *,
     step: float = 10.0,
     cfg: EigensolverConfig | None = None,
-) -> float:
+) -> complex:
     """Finite differences -based eigenvalue sensitivity for a uniform perturbation in density."""
     rho = assembler.material_properties.rho
     origin_rho = rho.x.array.copy()

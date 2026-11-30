@@ -99,7 +99,7 @@ BaseFlowSolver(
     spaces: FunctionSpaces,
     *,
     re: float,
-    bcs: BoundaryConditions | None = None,
+    bcs: BoundaryConditions,
     tags: MeshTags | None = None,
 )
 ```

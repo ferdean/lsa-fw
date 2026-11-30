@@ -394,7 +394,7 @@ def save_displacement(
         ax.view_init(elev=elev, azim=azim)
 
         # colorbar on the right
-        cax = fig.add_axes([0.88, 0.15, 0.03, 0.7])
+        cax = fig.add_axes((0.88, 0.15, 0.03, 0.7))
         cb = plt.colorbar(mappable, cax=cax)
         cb.set_label(r"$\|\tilde{\mathbf{u}}\|$")
 

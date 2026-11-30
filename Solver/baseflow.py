@@ -14,11 +14,10 @@ The computed baseflow can then be used as the background state for linear stabil
 Example:
 ```python
 # Upstream: build mesh, define FunctionSpaces and BoundaryConditions...
-solver = BaseFlowSolver(spaces, bcs)
+solver = BaseFlowSolver(spaces, re=100.0, bcs=bcs, tags=tags)
 
 # Compute baseflow at Re = 100 with 5-step ramp and 0.8 damping, and show plot
 baseflow = solver.solve(
-    re=100.0,
     ramp=True,
     steps=5,
     damping_factor=0.8,
@@ -68,7 +67,7 @@ class BaseFlowSolver:
         spaces: FunctionSpaces,
         *,
         re: float,
-        bcs: BoundaryConditions | None = None,
+        bcs: BoundaryConditions,
         tags: MeshTags | None = None,
     ) -> None:
         """Initialize."""

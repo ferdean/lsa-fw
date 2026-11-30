@@ -30,17 +30,20 @@ import argparse
 import logging
 from pathlib import Path
 
+import dolfinx.fem as dfem
 from mpi4py import MPI
 
 from config import (
+    CylinderFlowGeometryConfig,
+    StepFlowGeometryConfig,
     load_bc_config,
     load_cylinder_flow_config,
     load_facet_config,
     load_step_flow_config,
 )
-from FEM.bcs import define_bcs
+from FEM.bcs import BoundaryConditions, define_bcs
 from FEM.operators import LinearizedNavierStokesAssembler
-from FEM.spaces import FunctionSpaceType, define_spaces
+from FEM.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
 from FEM.utils import iPETScMatrix
 from lib.cache import CacheStore
 from lib.loggingutils import log_global, setup_logging
@@ -54,12 +57,11 @@ from .utils import iEpsProblemType, iEpsWhich, iSTType, PreconditionerType
 logger = logging.getLogger(__name__)
 
 
-def _run_baseflow(args: argparse.Namespace) -> None:
-    cache = CacheStore(args.output_path) if args.output_path else None
-
+def _build_mesher(args: argparse.Namespace, cache: CacheStore | None) -> Mesher:
     if args.mesh is not None:
         mesher = Mesher.from_file(args.mesh)
     else:
+        geo_cfg: CylinderFlowGeometryConfig | StepFlowGeometryConfig
         if args.geometry == Geometry.CYLINDER_FLOW:
             geo_cfg = load_cylinder_flow_config(args.config)
         elif args.geometry == Geometry.STEP_FLOW:
@@ -70,16 +72,19 @@ def _run_baseflow(args: argparse.Namespace) -> None:
             args.geometry, geo_cfg, comm=MPI.COMM_WORLD, cache=cache, key="mesh"
         )
     if args.facet_config:
-        marker_fn = load_facet_config(args.facet_config)
-        mesher.mark_boundary_facets(marker_fn)
+        mesher.mark_boundary_facets(load_facet_config(args.facet_config))
+    return mesher
 
-    spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)
 
-    bc_cfgs = load_bc_config(args.bc_config)
-    bcs = define_bcs(mesher, spaces, bc_cfgs)
-
+def _solve_baseflow(
+    args: argparse.Namespace,
+    spaces: FunctionSpaces,
+    bcs: BoundaryConditions,
+    mesher: Mesher,
+    cache: CacheStore | None,
+) -> dfem.Function:
     solver = BaseFlowSolver(spaces, re=args.re, bcs=bcs, tags=mesher.facet_tags)
-    solver.solve(
+    return solver.solve(
         ramp=args.steps > 1,
         steps=args.steps,
         max_it=args.max_it,
@@ -90,51 +95,28 @@ def _run_baseflow(args: argparse.Namespace) -> None:
         cache=cache,
         key=f"baseflow_{args.re}",
     )
+
+
+def _run_baseflow(args: argparse.Namespace) -> None:
+    cache = CacheStore(args.output_path) if args.output_path else None
+    mesher = _build_mesher(args, cache)
+    spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)
+    bcs = define_bcs(mesher, spaces, load_bc_config(args.bc_config))
+    _solve_baseflow(args, spaces, bcs, mesher, cache)
 
 
 def _run_assemble(args: argparse.Namespace) -> None:
     cache = CacheStore(args.output_path) if args.output_path else None
-
-    if args.mesh is not None:
-        mesher = Mesher.from_file(args.mesh)
-    else:
-        if args.geometry == Geometry.CYLINDER_FLOW:
-            geo_cfg = load_cylinder_flow_config(args.config)
-        elif args.geometry == Geometry.STEP_FLOW:
-            geo_cfg = load_step_flow_config(args.config)
-        else:
-            raise NotImplementedError(f"Unsupported geometry: {args.geometry}")
-        mesher = Mesher.from_geometry(
-            args.geometry, geo_cfg, comm=MPI.COMM_WORLD, cache=cache, key="mesh"
-        )
-    if args.facet_config:
-        marker_fn = load_facet_config(args.facet_config)
-        mesher.mark_boundary_facets(marker_fn)
-
+    mesher = _build_mesher(args, cache)
     spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)
-
-    bc_cfgs = load_bc_config(args.bc_config)
-    bcs = define_bcs(mesher, spaces, bc_cfgs)
-
-    if args.bc_perturbation:
-        bc_p_cfgs = load_bc_config(args.bc_perturbation)
-        bcs_perturb = define_bcs(mesher, spaces, bc_p_cfgs)
-    else:
-        bcs_perturb = bcs
-
-    solver = BaseFlowSolver(spaces, re=args.re, bcs=bcs, tags=mesher.facet_tags)
-    baseflow = solver.solve(
-        ramp=args.steps > 1,
-        steps=args.steps,
-        max_it=args.max_it,
-        tol=args.tol,
-        damping_factor=args.damping,
-        show_plot=args.plot,
-        plot_scale=args.plot_scale,
-        cache=cache,
-        key=f"baseflow_{args.re}",
+    bcs = define_bcs(mesher, spaces, load_bc_config(args.bc_config))
+    bcs_perturb = (
+        define_bcs(mesher, spaces, load_bc_config(args.bc_perturbation))
+        if args.bc_perturbation
+        else bcs
     )
 
+    baseflow = _solve_baseflow(args, spaces, bcs, mesher, cache)
     if args.export_baseflow:
         export_function(baseflow, args.export_baseflow)
 

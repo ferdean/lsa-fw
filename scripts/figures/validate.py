@@ -48,6 +48,7 @@ _CONFIG_DIR: Final[Path] = _ROOT / "config_files" / "2D" / "cylinder"
 _DATA_DIR: Final[Path] = Path(__file__).parent / "data"
 _OUTPUT_DIR: Final[Path] = _ROOT / "out" / "figures"
 _GR: Final[float] = (1 + math.sqrt(5)) / 2
+_EXTENSIONS: Final[tuple[Literal["png", "pdf"], ...]] = ("png", "pdf")
 
 
 def _style_axis(ax: plt.Axes) -> None:
@@ -379,7 +380,7 @@ def main() -> None:
         normalize=False,
     )
 
-    for ext in ("png", "pdf"):
+    for ext in _EXTENSIONS:
         _plot_baseflow_data(
             _CASE_DIR.parent / "recirculation_lengths_reduced.csv",
             ext=ext,
@@ -387,7 +388,7 @@ def main() -> None:
             expected_recirc_csv=_DATA_DIR / "expected_recirc_length.csv",
         )
 
-    for ext in ("png", "pdf"):
+    for ext in _EXTENSIONS:
         plot_mixed_function(
             direct_mode,
             PlotMode.STATIC,
@@ -397,7 +398,7 @@ def main() -> None:
             normalize=True,
         )
 
-    for ext in ("png", "pdf"):
+    for ext in _EXTENSIONS:
         plot_mixed_function(
             adjoint_mode,
             PlotMode.STATIC,
@@ -407,7 +408,7 @@ def main() -> None:
             normalize=True,
         )
 
-    for ext in ("png", "pdf"):
+    for ext in _EXTENSIONS:
         _plot_unstable_eig(
             _CASE_DIR.parent / "sigma_vs_re.csv",
             expected=_DATA_DIR / "expected_sigma_vs_re.csv",
@@ -420,10 +421,10 @@ def main() -> None:
         _CASE_DIR.parent / "eigs_50.csv",
         _CASE_DIR.parent / "eigs_60.csv",
     ]
-    for ext in ("png", "pdf"):
+    for ext in _EXTENSIONS:
         _plot_spectra(eigs_files, ext=ext)
 
-    for ext in ("png", "pdf"):
+    for ext in _EXTENSIONS:
         _plot_receptivity(
             receptivity,
             output_path=_OUTPUT_DIR / f"receptivity.{ext}",
