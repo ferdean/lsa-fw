@@ -87,7 +87,13 @@ class MaterialProperties:
         if isinstance(val, dfem.Function):
             try:
                 f.interpolate(val)
-            except Exception:
+            except Exception as e:
+                log_rank(
+                    logger,
+                    logging.WARNING,
+                    "Material field could not be interpolated (%s); using its mean value.",
+                    e,
+                )
                 f.x.array[:] = val.x.array.mean()
             return f
         if isinstance(val, dfem.Constant):

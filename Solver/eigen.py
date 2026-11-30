@@ -90,8 +90,8 @@ class EigenSolver:
                 log_global(
                     logger,
                     logging.WARNING,
-                    f"Problem type '{self._cfg.problem_type.name}' assumes Hermitian A,"
-                    " but A is not (numerically) Hermitian.",
+                    "Problem type '%s' assumes Hermitian A, but A is not (numerically) Hermitian.",
+                    self._cfg.problem_type.name,
                 )
             if (
                 M is not None
@@ -99,12 +99,11 @@ class EigenSolver:
                 in {iEpsProblemType.GHEP, iEpsProblemType.GHIEP}
                 and not M.is_numerically_hermitian()
             ):
-
                 log_global(
                     logger,
                     logging.WARNING,
-                    f"Problem type '{self._cfg.problem_type.name}' assumes Hermitian M,"
-                    " but M is not (numerically) Hermitian.",
+                    "Problem type '%s' assumes Hermitian M, but M is not (numerically) Hermitian.",
+                    self._cfg.problem_type.name,
                 )
 
         self._solver = iEpsSolver(A, M)

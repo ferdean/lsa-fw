@@ -320,7 +320,9 @@ class Mesher:
                     mesh.topology.dim - 1, mesh.topology.dim
                 )
             except Exception as e:
-                raise RuntimeError(f"Failed to read mesh from {self._custom_file}: {e}")
+                raise RuntimeError(
+                    f"Failed to read mesh from {self._custom_file}: {e}"
+                ) from e
 
             try:
                 self._facet_tags = xdmf.read_meshtags(mesh, name="facet_tags")

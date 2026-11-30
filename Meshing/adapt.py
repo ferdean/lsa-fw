@@ -191,7 +191,7 @@ def _run_gmsh_remesh(
         new_mesh, _, _ = dio.gmshio.model_to_mesh(gmsh.model, comm, 0)
 
     except Exception as e:
-        raise RuntimeError(f"Gmsh remeshing failed: {e}")
+        raise RuntimeError(f"Gmsh remeshing failed: {e}") from e
     finally:
         gmsh.finalize()
         os.remove(msh_file)
