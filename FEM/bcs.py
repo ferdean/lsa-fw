@@ -39,11 +39,7 @@ class BoundaryConditionType(StrEnum):
     ROBIN = auto()
     """Weak Robin BC."""
     SYMMETRY = auto()
-    """Symmetric BC (no penetration, free-slip)."""
-
-    # Elasticity ---
-    DIRICHLET_DISPLACEMENT = auto()
-    """Strong Dirichlet BC for displacement."""
+    """Symmetric BC (no penetration, free-slip) on boundaries normal to the y-axis."""
 
     @classmethod
     def from_string(cls, value: str) -> BoundaryConditionType:
@@ -78,25 +74,19 @@ def define_bcs(
     mesher: Mesher, spaces: FunctionSpaces, configs: Sequence[BoundaryConditionsConfig]
 ) -> BoundaryConditions:
     """Define and construct all boundary conditions."""
-    mesh = mesher.mesh
     tags = mesher.facet_tags
-    dim = mesh.topology.dim
-
     if tags is None:
         raise ValueError("Mesh boundaries are not properly tagged.")
 
-    vel_subspace = spaces.mixed.sub(0)
-    pres_subspace = spaces.mixed.sub(1)
-
-    velocity_bcs: list[tuple[int, dfem.DirichletBC]] = []
-    pressure_bcs: list[tuple[int, dfem.DirichletBC]] = []
-    velocity_neumann: list[tuple[int, ufl.ExternalOperator | dfem.Constant]] = []
-    pressure_neumann: list[tuple[int, ufl.ExternalOperator | dfem.Constant]] = []
-    robin_data: list[
-        tuple[int, dfem.Constant, ufl.ExternalOperator | dfem.Constant]
-    ] = []
-    velocity_periodic_map: list[dict[int, int]] = []
-    pressure_periodic_map: list[dict[int, int]] = []
+    bcs = BoundaryConditions(
+        velocity=[],
+        pressure=[],
+        velocity_neumann=[],
+        pressure_neumann=[],
+        robin_data=[],
+        velocity_periodic_map=[],
+        pressure_periodic_map=[],
+    )
 
     for cfg in configs:
         marker = cfg.marker
@@ -104,95 +94,110 @@ def define_bcs(
 
         match cfg.type:
             case BoundaryConditionType.DIRICHLET_VELOCITY:
-                fn = dfem.Function(spaces.velocity)
-                interpolator = (
-                    cfg.value
-                    if callable(cfg.value)
-                    else _wrap_constant_vector(cfg.value)
+                bcs.velocity.append(
+                    (marker, _velocity_dirichlet(spaces, cfg.value, facets))
                 )
-                fn.interpolate(interpolator)
-                dofs = dfem.locate_dofs_topological(
-                    (vel_subspace, spaces.velocity), dim - 1, facets
-                )
-                velocity_bcs.append((marker, dfem.dirichletbc(fn, dofs, vel_subspace)))
-
             case BoundaryConditionType.DIRICHLET_PRESSURE:
-                fn = dfem.Function(spaces.pressure)
-                interpolator = (
-                    cfg.value
-                    if callable(cfg.value)
-                    else _wrap_constant_scalar(_to_scalar_value(cfg.value))
+                bcs.pressure.append(
+                    (marker, _pressure_dirichlet(spaces, cfg.value, facets))
                 )
-                fn.interpolate(interpolator)
-                dofs = dfem.locate_dofs_topological(
-                    (pres_subspace, spaces.pressure), dim - 1, facets
-                )
-                pressure_bcs.append((marker, dfem.dirichletbc(fn, dofs, pres_subspace)))
-
             case BoundaryConditionType.NEUMANN_VELOCITY:
-                if callable(cfg.value):
-                    g_vec = ufl.as_vector(cfg.value(ufl.SpatialCoordinate(mesh)))
-                else:
-                    g_vec = _to_vector_constant(mesh, cfg.value)
-                velocity_neumann.append((marker, g_vec))
-
+                bcs.velocity_neumann.append(
+                    (marker, _vector_expression(mesher.mesh, cfg.value))
+                )
             case BoundaryConditionType.NEUMANN_PRESSURE:
-                if callable(cfg.value):
-                    h_expr = ufl.as_scalar(cfg.value(ufl.SpatialCoordinate(mesh)))
-                else:
-                    h_expr = _to_scalar_constant(mesh, cfg.value)
-                pressure_neumann.append((marker, h_expr))
-
+                bcs.pressure_neumann.append(
+                    (marker, _scalar_expression(mesher.mesh, cfg.value))
+                )
             case BoundaryConditionType.ROBIN:
-                if cfg.robin_alpha is None:
-                    raise ValueError("robin_alpha must be provided for Robin BC")
-                alpha = dfem.Constant(mesh, Scalar(cfg.robin_alpha))
-                if callable(cfg.value):
-                    g_expr = ufl.as_vector(cfg.value(ufl.SpatialCoordinate(mesh)))
-                else:
-                    g_expr = _to_vector_constant(mesh, cfg.value)
-                robin_data.append((cfg.marker, alpha, g_expr))
-
+                bcs.robin_data.append(_robin_data(mesher.mesh, cfg))
             case BoundaryConditionType.PERIODIC:
-                # Expect a pair of integer facet markers
-                if not (isinstance(cfg.value, tuple) and len(cfg.value) == 2):
-                    raise TypeError(
-                        "PERIODIC.value must be a tuple[int, int] of (from_marker, to_marker)"
+                from_marker, to_marker = _periodic_markers(cfg.value)
+                bcs.velocity_periodic_map.append(
+                    compute_periodic_dof_pairs(
+                        spaces.velocity, mesher, from_marker, to_marker
                     )
-                from_marker_raw, to_marker_raw = cast(tuple[Any, Any], cfg.value)
-                if not isinstance(from_marker_raw, (int, np.integer)) or not isinstance(
-                    to_marker_raw, (int, np.integer)
-                ):
-                    raise TypeError("PERIODIC markers must be integers.")
-                from_marker_i = int(from_marker_raw)
-                to_marker_i = int(to_marker_raw)
-                v_map = compute_periodic_dof_pairs(
-                    spaces.velocity, mesher, from_marker_i, to_marker_i
                 )
-                p_map = compute_periodic_dof_pairs(
-                    spaces.pressure, mesher, from_marker_i, to_marker_i
+                bcs.pressure_periodic_map.append(
+                    compute_periodic_dof_pairs(
+                        spaces.pressure, mesher, from_marker, to_marker
+                    )
                 )
-                velocity_periodic_map.append(v_map)
-                pressure_periodic_map.append(p_map)
-
             case BoundaryConditionType.SYMMETRY:
-                # TODO: Right now, the `comp` parameter is hard-coded to '1'. This parameter should be configurable
-                # per boundary via TOML file.
-                bc = _dirichlet_component_zero(vel_subspace, comp=1, facets=facets)
-                velocity_bcs.append((marker, bc))
-
+                bcs.velocity.append(
+                    (
+                        marker,
+                        _dirichlet_component_zero(
+                            spaces.mixed.sub(0), comp=1, facets=facets
+                        ),
+                    )
+                )
             case _:
                 raise AssertionError(f"Unhandled boundary condition type: {cfg.type!r}")
 
-    return BoundaryConditions(
-        velocity=velocity_bcs,
-        pressure=pressure_bcs,
-        velocity_neumann=velocity_neumann,
-        pressure_neumann=pressure_neumann,
-        robin_data=robin_data,
-        velocity_periodic_map=velocity_periodic_map,
-        pressure_periodic_map=pressure_periodic_map,
+    return bcs
+
+
+def _velocity_dirichlet(
+    spaces: FunctionSpaces, value: Any, facets: np.ndarray
+) -> dfem.DirichletBC:
+    vel_subspace = spaces.mixed.sub(0)
+    fn = dfem.Function(spaces.velocity)
+    fn.interpolate(value if callable(value) else _wrap_constant_vector(value))
+    fdim = spaces.mixed.mesh.topology.dim - 1
+    dofs = dfem.locate_dofs_topological((vel_subspace, spaces.velocity), fdim, facets)
+    return dfem.dirichletbc(fn, dofs, vel_subspace)
+
+
+def _pressure_dirichlet(
+    spaces: FunctionSpaces, value: Any, facets: np.ndarray
+) -> dfem.DirichletBC:
+    pres_subspace = spaces.mixed.sub(1)
+    fn = dfem.Function(spaces.pressure)
+    fn.interpolate(
+        value if callable(value) else _wrap_constant_scalar(_to_scalar_value(value))
     )
+    fdim = spaces.mixed.mesh.topology.dim - 1
+    dofs = dfem.locate_dofs_topological((pres_subspace, spaces.pressure), fdim, facets)
+    return dfem.dirichletbc(fn, dofs, pres_subspace)
+
+
+def _vector_expression(
+    mesh: dmesh.Mesh, value: Any
+) -> ufl.ExternalOperator | dfem.Constant:
+    if callable(value):
+        return ufl.as_vector(value(ufl.SpatialCoordinate(mesh)))
+    return _to_vector_constant(mesh, value)
+
+
+def _scalar_expression(
+    mesh: dmesh.Mesh, value: Any
+) -> ufl.ExternalOperator | dfem.Constant:
+    if callable(value):
+        return ufl.as_scalar(value(ufl.SpatialCoordinate(mesh)))
+    return _to_scalar_constant(mesh, value)
+
+
+def _robin_data(
+    mesh: dmesh.Mesh, cfg: BoundaryConditionsConfig
+) -> tuple[int, dfem.Constant, ufl.ExternalOperator | dfem.Constant]:
+    if cfg.robin_alpha is None:
+        raise ValueError("robin_alpha must be provided for Robin BC")
+    alpha = dfem.Constant(mesh, Scalar(cfg.robin_alpha))
+    return cfg.marker, alpha, _vector_expression(mesh, cfg.value)
+
+
+def _periodic_markers(value: Any) -> tuple[int, int]:
+    if not (isinstance(value, tuple) and len(value) == 2):
+        raise TypeError(
+            "PERIODIC.value must be a tuple[int, int] of (from_marker, to_marker)"
+        )
+    from_marker, to_marker = cast(tuple[Any, Any], value)
+    if not isinstance(from_marker, (int, np.integer)) or not isinstance(
+        to_marker, (int, np.integer)
+    ):
+        raise TypeError("PERIODIC markers must be integers.")
+    return int(from_marker), int(to_marker)
 
 
 def compute_periodic_dof_pairs(
@@ -307,14 +312,11 @@ def apply_periodic_constraints(
 def _dirichlet_component_zero(
     subspace: dfem.FunctionSpace, comp: int, facets: np.ndarray
 ) -> dfem.DirichletBC:
-    comp_subspace = subspace.sub(comp)  # Component subspace (scalar)
+    comp_subspace = subspace.sub(comp)
     fdim = subspace.mesh.topology.dim - 1
-
-    dofs_pair = dfem.locate_dofs_topological((comp_subspace, subspace), fdim, facets)
-    dofs_sub = dofs_pair[0] if isinstance(dofs_pair, (list, tuple)) else dofs_pair
-
+    dofs = dfem.locate_dofs_topological(comp_subspace, fdim, facets)
     zero = dfem.Constant(subspace.mesh, Scalar(0.0))
-    return dfem.dirichletbc(zero, dofs_sub, comp_subspace)
+    return dfem.dirichletbc(zero, dofs, comp_subspace)
 
 
 def _wrap_constant_vector(

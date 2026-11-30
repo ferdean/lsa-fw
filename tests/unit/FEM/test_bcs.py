@@ -97,6 +97,33 @@ def test_dirichlet_pressure_bc(
     assert bcs.velocity_periodic_map == []
 
 
+def test_symmetry_bc(mesher_with_tags: Mesher, spaces: FunctionSpaces) -> None:
+    """Test that the symmetry BC sets only the y-velocity to zero on the marked facets."""
+    configs = [
+        BoundaryConditionsConfig(
+            marker=1,
+            type=BoundaryConditionType.SYMMETRY,
+            value=0.0,
+        )
+    ]
+    bcs = define_bcs(mesher_with_tags, spaces, configs)
+
+    assert len(bcs.velocity) == 1
+    marker, bc = bcs.velocity[0]
+    assert marker == 1
+
+    w = dfem.Function(spaces.mixed)
+    w.x.array[:] = 1.0
+    bc.set(w.x.array)
+
+    _, uy_dofs = spaces.mixed.sub(0).sub(1).collapse()
+    constrained = bc.dof_indices()[0]
+    assert constrained.size > 0
+    assert np.all(np.isin(constrained, uy_dofs))
+    assert np.allclose(w.x.array[constrained], 0.0)
+    assert np.count_nonzero(w.x.array == 0.0) == constrained.size
+
+
 def test_callable_dirichlet_bc(
     mesher_with_tags: Mesher, spaces: FunctionSpaces
 ) -> None:
