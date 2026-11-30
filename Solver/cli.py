@@ -2,7 +2,7 @@
 
 This module exposes command line utilities for all core routines in the solver package.  It can generate benchmark
 geometries, compute steady baseflows, assemble the linearized Navier-Stokes operator and mass matrices, and perform
-eigenvalue analysis.
+eigenvalue and resolvent analysis.
 
 Subcommands:
 - ``baseflow``: build geometry, define spaces and boundary conditions, and
@@ -10,6 +10,8 @@ Subcommands:
 - ``assemble``: solve the baseflow and assemble the linearized operator and
   mass matrices for stability analysis.
 - ``eigen``: load matrices from disk and solve for a set of eigenpairs.
+- ``resolvent``: load matrices from disk and compute the leading gains, optimal forcings and optimal responses of the
+  resolvent on a grid of real frequencies (complex build only).
 
 Example usage:
 
@@ -19,6 +21,10 @@ Example usage:
         --facet-config config_files/2D/cylinder/mesh_tags.toml \
         --bcs config_files/2D/cylinder/bcs.toml \
         --re 80 --steps 3 --matrix-dir matrices
+
+    python -m Solver resolvent \
+        --operator matrices/A.mtx --mass matrices/M.mtx \
+        --omega-min 0.1 --omega-max 2.0 --n-omega 50 --export resolvent
 
 The commands can be parallelised with ``mpirun -n <np>`` as all operations
 are MPI-aware.
@@ -31,6 +37,7 @@ import logging
 from pathlib import Path
 
 import dolfinx.fem as dfem
+import numpy as np
 from mpi4py import MPI
 
 from config import (
@@ -52,6 +59,7 @@ from Meshing.geometries import Geometry
 
 from .baseflow import BaseFlowSolver, export_function
 from .eigen import EigensolverConfig, EigenSolver
+from .resolvent import ResolventConfig, ResolventSolver, export_results, peak_index
 from .utils import iEpsProblemType, iEpsWhich, iSTType, PreconditionerType
 
 logger = logging.getLogger(__name__)
@@ -163,6 +171,33 @@ def _run_eigen(args: argparse.Namespace) -> None:
         log_global(logger, logging.INFO, "Eigenvalue %d = %s", idx, eigval)
         if args.export:
             eigvec.real.export(args.export / f"ev_{idx}.dat")
+
+
+def _run_resolvent(args: argparse.Namespace) -> None:
+    L = iPETScMatrix.from_path(args.operator)
+    M = iPETScMatrix.from_path(args.mass)
+
+    omega_grid = np.linspace(args.omega_min, args.omega_max, args.n_omega)
+    cfg = ResolventConfig(
+        num_svd=args.num_svd,
+        omega_grid=tuple(omega_grid.tolist()),
+        atol=args.atol,
+        max_it=args.max_it,
+        ncv=args.ncv,
+    )
+    results = ResolventSolver(L, M, cfg).solve()
+
+    peak = results[peak_index(results)]
+    log_global(
+        logger,
+        logging.INFO,
+        "Largest gain %.6e at omega = %.4f (St = %.4f)",
+        peak.gains[0],
+        peak.omega,
+        peak.omega / (2 * np.pi),
+    )
+    if args.export:
+        export_results(results, args.export, all_modes=args.save_all)
 
 
 def main() -> None:
@@ -324,6 +359,50 @@ def main() -> None:
     eig.add_argument("--export", type=Path, help="Directory to export eigenvectors")
     eig.add_argument("--no-check", action="store_true", help="Disable Hermitian checks")
     eig.set_defaults(func=_run_eigen)
+
+    res = subparsers.add_parser(
+        "resolvent", help="Resolvent analysis from operator matrices"
+    )
+    res.add_argument(
+        "--operator",
+        type=Path,
+        required=True,
+        help="MatrixMarket file for the linearized operator",
+    )
+    res.add_argument(
+        "--mass", type=Path, required=True, help="MatrixMarket file for mass matrix"
+    )
+    res.add_argument(
+        "--omega-min", type=float, default=0.1, help="Lowest angular frequency"
+    )
+    res.add_argument(
+        "--omega-max", type=float, default=2.0, help="Highest angular frequency"
+    )
+    res.add_argument(
+        "--n-omega",
+        type=int,
+        default=50,
+        help="Number of equally spaced frequencies",
+    )
+    res.add_argument(
+        "--num-svd", type=int, default=3, help="Singular triplets per frequency"
+    )
+    res.add_argument("--ncv", type=int, default=30, help="Eigensolver subspace size")
+    res.add_argument("--atol", type=float, default=1e-6, help="Eigensolver tolerance")
+    res.add_argument(
+        "--max-it", type=int, default=200, help="Maximum eigensolver iterations"
+    )
+    res.add_argument(
+        "--export",
+        type=Path,
+        help="Directory for gains.csv and the optimal forcing and response vectors",
+    )
+    res.add_argument(
+        "--save-all",
+        action="store_true",
+        help="Export all triplets at all frequencies, not only the leading pair at the peak",
+    )
+    res.set_defaults(func=_run_resolvent)
 
     args = parser.parse_args()
     setup_logging(args.verbose)

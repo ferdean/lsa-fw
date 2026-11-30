@@ -38,6 +38,7 @@ It leverages
 | `linear.py`                      | Wrappers for PETSc and SciPy linear solvers                                  |
 | `nonlinear.py`                   | Newton-type nonlinear solver based on PETSc SNES                             |
 | `eigen.py`                       | Generalized eigensolver based on SLEPc                                       |
+| `resolvent.py`                   | Resolvent gains, optimal forcings and responses in the energy norm           |
 | `utils.py`                       | Shared solver utilities, enumerations, and helper classes                    |
 
 ## Submodules Index
@@ -46,6 +47,7 @@ It leverages
 * [Linear solvers](solver-linear.md)
 * [Nonlinear solvers](solver-nonlinear.md)
 * [Eigenvalue solvers](solver-eigen.md)
+* [Resolvent solver](solver-resolvent.md)
 
 ## Public API and Usage Examples
 
@@ -126,7 +128,8 @@ Running with `--help` shows all options:
 python -m Solver --help
 ```
 
-Currently, the CLI provides one subcommand: `baseflow`.
+The CLI provides the subcommands `baseflow`, `assemble`, `eigen` and `resolvent`.
+The resolvent subcommand is described in the [resolvent solver documentation](solver-resolvent.md).
 
 #### Steady Baseflow (`baseflow`)
 

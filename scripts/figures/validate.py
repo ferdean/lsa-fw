@@ -21,26 +21,11 @@ from Solver.baseflow import load_function
 from config import load_cylinder_flow_config
 from lib.loggingutils import setup_logging
 from matplotlib.patches import Circle
-from matplotlib.ticker import MaxNLocator, ScalarFormatter
-from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from scripts.figures.mesh_quality import print_mesh_summary
+from scripts.figures.style import add_colorbar, style_axis
 
 setup_logging(verbose=False)
-
-plt.rcParams.update(
-    {
-        "text.usetex": True,
-        "font.family": "sans-serif",
-        "font.sans-serif": ["LM Sans 10"],
-        "axes.titlesize": 11,
-        "axes.labelsize": 10,
-        "xtick.labelsize": 10,
-        "ytick.labelsize": 10,
-        "xtick.direction": "in",
-        "ytick.direction": "in",
-    }
-)
 
 _ROOT: Final[Path] = Path(__file__).parents[2]
 _CASE_DIR: Final[Path] = _ROOT / "cases" / "cylinder" / "reynolds_60.0_plots"
@@ -49,15 +34,6 @@ _DATA_DIR: Final[Path] = Path(__file__).parent / "data"
 _OUTPUT_DIR: Final[Path] = _ROOT / "out" / "figures"
 _GR: Final[float] = (1 + math.sqrt(5)) / 2
 _EXTENSIONS: Final[tuple[Literal["png", "pdf"], ...]] = ("png", "pdf")
-
-
-def _style_axis(ax: plt.Axes) -> None:
-    """Apply common axis styling for line/scatter plots."""
-    ax.margins(x=0.02, y=0.05)
-    ax.tick_params(direction="in")
-    ax.minorticks_on()
-    ax.grid(which="major", ls="-", lw=0.5, color="0.7")
-    ax.grid(which="minor", ls="--", lw=0.3, color="0.7")
 
 
 def _read_csv_if_exists(path: Path | None) -> pd.DataFrame | None:
@@ -107,7 +83,7 @@ def _plot_baseflow_data(
         )
 
     ax_top.set_ylabel(r"$F_{\mathrm{x}}$ (-)")
-    _style_axis(ax_top)
+    style_axis(ax_top)
     ax_top.legend(frameon=False, fontsize=8, loc="best")
 
     ax_bot.plot(
@@ -136,7 +112,7 @@ def _plot_baseflow_data(
 
     ax_bot.set_xlabel(r"$\mathrm{Re}$ (-)")
     ax_bot.set_ylabel(r"$L_{\mathrm{recirc}}$ (-)")
-    _style_axis(ax_bot)
+    style_axis(ax_bot)
     ax_bot.legend(frameon=False, fontsize=8, loc="best")
 
     fig.savefig(
@@ -168,7 +144,7 @@ def _plot_unstable_eig(
         label="computed",
     )
     ax_top.set_ylabel(r"$\Re(\lambda)$ (-)")
-    _style_axis(ax_top)
+    style_axis(ax_top)
 
     ax_bot.plot(
         df["re"],
@@ -181,7 +157,7 @@ def _plot_unstable_eig(
     )
     ax_bot.set_xlabel(r"$\mathrm{Re}$ (-)")
     ax_bot.set_ylabel(r"$\mathrm{St} = \Im(\lambda)/(2\pi)$ (-)")
-    _style_axis(ax_bot)
+    style_axis(ax_bot)
 
     if expected_df is not None:
         ax_top.plot(
@@ -278,7 +254,7 @@ def _plot_spectra(
 
     ax.set_ylabel(r"$\Im(\lambda)$ (-)")
     ax.set_xlabel(r"$\Re(\lambda)$ (-)")
-    _style_axis(ax)
+    style_axis(ax)
     ax.legend(frameon=False, fontsize=8, loc="best")
 
     fig.savefig(
@@ -327,16 +303,7 @@ def _plot_receptivity(
     ax.set_aspect("equal", adjustable="box")
     ax.tick_params(direction="in")
 
-    divider = make_axes_locatable(ax)
-    cax = divider.append_axes("right", size="3%", pad=0.2)
-    cbar = fig.colorbar(tpc, cax=cax, spacing="proportional")
-    cbar.set_label(r"$S_w$", fontsize=9)
-
-    cbar.locator = MaxNLocator(nbins=3)
-    cbar.formatter = ScalarFormatter(useMathText=True)
-    cbar.update_ticks()
-    cbar.minorticks_off()
-    cbar.ax.tick_params(labelsize=8, direction="in")
+    add_colorbar(fig, ax, tpc, r"$S_w$")
 
     ext = output_path.suffix.lower().lstrip(".")
     if ext not in {"pdf", "svg", "png"}:

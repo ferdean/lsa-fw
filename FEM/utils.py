@@ -212,6 +212,7 @@ class iPETScMatrix:
                 coo = csr.tocoo()
                 for i, j, v in zip(coo.row, coo.col, coo.data):
                     mat.setValue(i, j, v, addv=PETSc.InsertMode.INSERT_VALUES)
+                mat.assemble()
                 return cls(mat)
 
             case _:
