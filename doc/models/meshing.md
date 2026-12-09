@@ -115,7 +115,7 @@ Additionally, the mesh can be configured via the following parameters:
 
 * `resolution`: base resolution for background mesh
 * `resolution_around_cylinder`: local refinement near the cylinder
-* `influence_radius`: radius around the cylinder to apply local refinement — $r_i$
+* `influence_radius`: distance from the cylinder surface at which the element size reaches `resolution`; in between, the size grows linearly from `resolution_around_cylinder`
 
 In the following figure, an schematic representation of the cylinder flow domain with the above mentioned parameters can be seen.
 

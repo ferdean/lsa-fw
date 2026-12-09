@@ -55,7 +55,7 @@ def _project_velocity_magnitude(
 ) -> dfem.Function:
     """Project the magnitude of the baseflow velocity onto a linear function space.
 
-    Computes the velocity norm at mesh vertices by solving a lumped-mass linear problem,
+    Computes the L2 projection of the velocity norm onto the P1 space with the consistent mass matrix,
     yielding a continuous approximation of the velocity magnitude on the mesh.
     """
     velocity = baseflow.sub(0).collapse()

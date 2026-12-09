@@ -105,7 +105,7 @@ class CylinderFlowGeometryConfig:
     resolution_around_cylinder: float
     """Mesh element size around the cylinder."""
     influence_radius: float
-    """Radius around the cylinder to apply local refinement."""
+    """Distance from the cylinder surface at which the element size reaches `resolution`."""
     z_range: tuple[float, float] | None = None
     """Optional z-range of the domain relative to the global frame."""
 

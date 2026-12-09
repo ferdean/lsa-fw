@@ -252,10 +252,10 @@ _OUTPUT_PATH = _ROOT / "out" / "figures"
 
 
 def main() -> None:
-    """Plot the initial cylinder mesh and its adaptation to the Re 75 base flow."""
+    """Plot the fine cylinder mesh and its adaptation to the Re 60 base flow, as in Table 4.1."""
     _OUTPUT_PATH.mkdir(parents=True, exist_ok=True)
 
-    cylinder_cfg = load_cylinder_flow_config(_INPUT_PATH / "geometry.toml")
+    cylinder_cfg = load_cylinder_flow_config(_INPUT_PATH / "geometry_fine.toml")
     facet_cfg = load_facet_config(_INPUT_PATH / "facets.toml")
     bcs_cfg = load_bc_config(_INPUT_PATH / "bcs.toml")
 
@@ -263,10 +263,10 @@ def main() -> None:
     mesher.mark_boundary_facets(facet_cfg)
     spaces = define_spaces(mesher.mesh, FunctionSpaceType.TAYLOR_HOOD)
     bcs = define_bcs(mesher, spaces, bcs_cfg)
-    bf_solver = BaseFlowSolver(spaces, re=75.0, bcs=bcs, tags=mesher.facet_tags)
+    bf_solver = BaseFlowSolver(spaces, re=60.0, bcs=bcs, tags=mesher.facet_tags)
     baseflow = bf_solver.solve(ramp=True, show_plot=False, steps=2)
 
-    refined_mesh = adapt_mesh(mesher, baseflow, min_size=0.115, max_size=0.3833)
+    refined_mesh = adapt_mesh(mesher, baseflow, min_size=0.05, max_size=0.75)
 
     save_two_meshes_subplots(
         mesher.mesh,

@@ -88,7 +88,7 @@ def _cylinder_flow(
         )
         gmsh.model.mesh.field.setNumber(fid_thr, "SizeMax", cfg.resolution)
         gmsh.model.mesh.field.setNumber(fid_thr, "DistMin", 0.0)
-        gmsh.model.mesh.field.setNumber(fid_thr, "DistMax", 2 * cfg.influence_radius)
+        gmsh.model.mesh.field.setNumber(fid_thr, "DistMax", cfg.influence_radius)
 
         # Apply refinement field
         gmsh.model.mesh.field.setAsBackgroundMesh(fid_thr)
