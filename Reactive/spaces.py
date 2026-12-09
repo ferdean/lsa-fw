@@ -28,19 +28,33 @@ class ReactiveFunctionSpaces(FunctionSpaces):
     """Temperature function space."""
 
 
-def define_reactive_spaces(mesh: dmesh.Mesh, *, temperature_degree: int = 2) -> ReactiveFunctionSpaces:
+def define_reactive_spaces(
+    mesh: dmesh.Mesh, *, temperature_degree: int = 2
+) -> ReactiveFunctionSpaces:
     """Define Taylor-Hood (P2-P1) flow spaces and a continuous Lagrange temperature space."""
     flow = define_spaces(mesh, FunctionSpaceType.TAYLOR_HOOD)
     cell = iCellType.from_dolfinx(mesh.topology.cell_type).to_basix()
     temperature = functionspace(
-        mesh, element(family=iElementFamily.LAGRANGE.to_dolfinx(), cell=cell, degree=temperature_degree)
+        mesh,
+        element(
+            family=iElementFamily.LAGRANGE.to_dolfinx(),
+            cell=cell,
+            degree=temperature_degree,
+        ),
     )
     mixed = functionspace(
         mesh,
         mixed_element(
-            [flow.velocity.ufl_element(), flow.pressure.ufl_element(), temperature.ufl_element()]
+            [
+                flow.velocity.ufl_element(),
+                flow.pressure.ufl_element(),
+                temperature.ufl_element(),
+            ]
         ),
     )
     return ReactiveFunctionSpaces(
-        velocity=flow.velocity, pressure=flow.pressure, mixed=mixed, temperature=temperature
+        velocity=flow.velocity,
+        pressure=flow.pressure,
+        mixed=mixed,
+        temperature=temperature,
     )

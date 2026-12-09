@@ -26,9 +26,10 @@ def _capture_c_streams_to_logger(
     orig_stdout_fd = os.dup(1)
     orig_stderr_fd = os.dup(2)
 
-    with tempfile.TemporaryFile(mode="w+b") as tmp_out, tempfile.TemporaryFile(
-        mode="w+b"
-    ) as tmp_err:
+    with (
+        tempfile.TemporaryFile(mode="w+b") as tmp_out,
+        tempfile.TemporaryFile(mode="w+b") as tmp_err,
+    ):
         try:
             os.dup2(tmp_out.fileno(), 1)
             os.dup2(tmp_err.fileno(), 2)

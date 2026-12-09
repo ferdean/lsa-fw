@@ -114,7 +114,9 @@ def define_cavity_bcs(
             bcs.velocity.append((wall, bc))
 
     for wall in (CavityWall.BOTTOM, CavityWall.TOP):
-        bc = _sub_dirichlet(mixed.sub(TEMPERATURE), zero_temperature, fdim, tags.find(wall))
+        bc = _sub_dirichlet(
+            mixed.sub(TEMPERATURE), zero_temperature, fdim, tags.find(wall)
+        )
         bcs.temperature.append((wall, bc))
 
     bcs.pressure_pin.append(_corner_pin(spaces, mesher.domain[0]))
@@ -128,12 +130,16 @@ def _sub_dirichlet(
     return dfem.dirichletbc(value, dofs, subspace)
 
 
-def _component_zero(subspace: dfem.FunctionSpace, fdim: int, facets: np.ndarray) -> dfem.DirichletBC:
+def _component_zero(
+    subspace: dfem.FunctionSpace, fdim: int, facets: np.ndarray
+) -> dfem.DirichletBC:
     dofs = dfem.locate_dofs_topological(subspace, fdim, facets)
     return dfem.dirichletbc(dfem.Constant(subspace.mesh, Scalar(0.0)), dofs, subspace)
 
 
-def _corner_pin(spaces: ReactiveFunctionSpaces, corner: tuple[float, ...]) -> dfem.DirichletBC:
+def _corner_pin(
+    spaces: ReactiveFunctionSpaces, corner: tuple[float, ...]
+) -> dfem.DirichletBC:
     subspace = spaces.mixed.sub(PRESSURE)
     value = dfem.Function(spaces.pressure)
     dofs = dfem.locate_dofs_geometrical(

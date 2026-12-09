@@ -18,7 +18,9 @@ from Reactive.reference import (
 
 def test_slab_critical_parameter() -> None:
     assert FK_CRITICAL == pytest.approx(0.878458, abs=1e-6)
-    assert ConductionState.from_fk(FK_CRITICAL).theta_max == pytest.approx(1.186842, abs=1e-5)
+    assert ConductionState.from_fk(FK_CRITICAL).theta_max == pytest.approx(
+        1.186842, abs=1e-5
+    )
 
 
 def test_conduction_state_solves_slab_equation() -> None:
@@ -26,7 +28,9 @@ def test_conduction_state_solves_slab_equation() -> None:
     y = np.linspace(-1.0, 1.0, 2001)
     h = y[1] - y[0]
     theta = state.theta(y)
-    residual = (theta[2:] - 2 * theta[1:-1] + theta[:-2]) / h**2 + 0.6 * np.exp(theta[1:-1])
+    residual = (theta[2:] - 2 * theta[1:-1] + theta[:-2]) / h**2 + 0.6 * np.exp(
+        theta[1:-1]
+    )
     assert np.max(np.abs(residual)) < 1e-5
     assert theta[0] == pytest.approx(0.0, abs=1e-14)
 
@@ -58,7 +62,9 @@ def test_rayleigh_benard_stress_free() -> None:
     n = 60
     k = math.pi / (2.0 * math.sqrt(2.0))
     ra = 27.0 * math.pi**4 / 4.0 / 16.0
-    sigma = coupled_spectrum(0.0, ra, 1.0, k, n=n, dtheta=-np.ones(n + 1), stress_free=True)
+    sigma = coupled_spectrum(
+        0.0, ra, 1.0, k, n=n, dtheta=-np.ones(n + 1), stress_free=True
+    )
     assert abs(sigma[0]) < 1e-6
 
 

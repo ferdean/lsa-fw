@@ -23,8 +23,17 @@ from Solver.nonlinear import NewtonSolver
 from Solver.utils import PreconditionerType, iEpsProblemType, iSTType
 
 from .bcs import ReactiveBoundaryConditions, WallSlip, define_cavity_bcs, mark_cavity
-from .operators import LinearizedReactiveAssembler, ReactiveBaseFlowAssembler, ReactiveParameters
-from .spaces import TEMPERATURE, VELOCITY, ReactiveFunctionSpaces, define_reactive_spaces
+from .operators import (
+    LinearizedReactiveAssembler,
+    ReactiveBaseFlowAssembler,
+    ReactiveParameters,
+)
+from .spaces import (
+    TEMPERATURE,
+    VELOCITY,
+    ReactiveFunctionSpaces,
+    define_reactive_spaces,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -65,15 +74,24 @@ class EigenResult:
 def build_cavity(cfg: CavityConfig) -> Cavity:
     """Mesh the cavity and define its spaces and boundary conditions."""
     n = (max(1, round(cfg.cells * cfg.width)), 2 * cfg.cells)
-    mesher = Mesher(shape=Shape.BOX, n=n, cell_type=iCellType.TRIANGLE, domain=((0.0, 0.0), (cfg.width, 2.0)))
+    mesher = Mesher(
+        shape=Shape.BOX,
+        n=n,
+        cell_type=iCellType.TRIANGLE,
+        domain=((0.0, 0.0), (cfg.width, 2.0)),
+    )
     mesher.generate()
     mark_cavity(mesher)
     spaces = define_reactive_spaces(mesher.mesh)
-    bcs = define_cavity_bcs(mesher, spaces, side_walls=cfg.side_walls, horizontal_walls=cfg.horizontal_walls)
+    bcs = define_cavity_bcs(
+        mesher, spaces, side_walls=cfg.side_walls, horizontal_walls=cfg.horizontal_walls
+    )
     return Cavity(mesher=mesher, spaces=spaces, bcs=bcs)
 
 
-def vortex_seed(spaces: ReactiveFunctionSpaces, width: float, amplitude: float) -> dfem.Function:
+def vortex_seed(
+    spaces: ReactiveFunctionSpaces, width: float, amplitude: float
+) -> dfem.Function:
     """Initial guess with one clockwise roll, stream function amplitude * sin(pi x / w) sin(pi y / 2)."""
     w0 = dfem.Function(spaces.mixed)
     kx, ky = math.pi / width, math.pi / 2.0
@@ -101,14 +119,25 @@ def solve_steady_state(
 ) -> dfem.Function:
     """Newton continuation in fk over `steps` equal increments up to params.fk."""
     assembler = ReactiveBaseFlowAssembler(
-        cavity.spaces, cavity.bcs, ReactiveParameters(fk=params.fk / steps, ra=params.ra, pr=params.pr),
-        tags=cavity.mesher.facet_tags, initial_guess=initial_guess,
+        cavity.spaces,
+        cavity.bcs,
+        ReactiveParameters(fk=params.fk / steps, ra=params.ra, pr=params.pr),
+        tags=cavity.mesher.facet_tags,
+        initial_guess=initial_guess,
     )
     newton = NewtonSolver(assembler)
     for i in range(1, steps + 1):
-        assembler.set_parameters(ReactiveParameters(fk=params.fk * i / steps, ra=params.ra, pr=params.pr))
+        assembler.set_parameters(
+            ReactiveParameters(fk=params.fk * i / steps, ra=params.ra, pr=params.pr)
+        )
         newton.solve(tol=tol)
-        log_global(logger, logging.INFO, "Steady state at fk = %.4f, ra = %.2f.", params.fk * i / steps, params.ra)
+        log_global(
+            logger,
+            logging.INFO,
+            "Steady state at fk = %.4f, ra = %.2f.",
+            params.fk * i / steps,
+            params.ra,
+        )
     return assembler.sol
 
 
@@ -129,11 +158,16 @@ def leading_eigenvalues(
     atol: float = 1e-10,
 ) -> EigenResult:
     """Shift-invert (MUMPS LU) eigenvalues of L x = sigma M x nearest to the target."""
-    assembler = LinearizedReactiveAssembler(state, cavity.spaces, cavity.bcs, params, tags=cavity.mesher.facet_tags)
+    assembler = LinearizedReactiveAssembler(
+        state, cavity.spaces, cavity.bcs, params, tags=cavity.mesher.facet_tags
+    )
     L, M = assembler.assemble_eigensystem()
 
     solver = EigenSolver(
-        L, M, EigensolverConfig(num_eig=num, problem_type=iEpsProblemType.GNHEP, atol=atol), check_hermitian=False
+        L,
+        M,
+        EigensolverConfig(num_eig=num, problem_type=iEpsProblemType.GNHEP, atol=atol),
+        check_hermitian=False,
     )
     solver.solver.set_st_type(iSTType.SINVERT)
     solver.solver.set_target(Scalar(target))

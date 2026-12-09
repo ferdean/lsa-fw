@@ -76,7 +76,9 @@ def chebyshev(n: int) -> tuple[np.ndarray, np.ndarray]:
     return d - np.diag(d.sum(axis=1)), y
 
 
-def thermal_spectrum(fk: float, k: float = 0.0, *, n: int = 60, num: int = 4) -> np.ndarray:
+def thermal_spectrum(
+    fk: float, k: float = 0.0, *, n: int = 60, num: int = 4
+) -> np.ndarray:
     """Leading eigenvalues of the thermal operator D^2 - k^2 + fk exp(theta_0) (velocity decoupled)."""
     d, y = chebyshev(n)
     state = ConductionState.from_fk(fk)
@@ -102,7 +104,9 @@ def coupled_spectrum(
     is dropped, which turns the problem into Rayleigh-Benard convection for a linear profile.
     """
     if k <= 0.0:
-        raise ValueError("The coupled problem needs k > 0; use thermal_spectrum for k = 0.")
+        raise ValueError(
+            "The coupled problem needs k > 0; use thermal_spectrum for k = 0."
+        )
     d, y = chebyshev(n)
     m = n + 1
     eye = np.eye(m)
@@ -154,7 +158,9 @@ def box_spectrum(
     """Leading eigenvalues of a box of the given width with adiabatic free-slip side walls (half-height units)."""
     parts = [thermal_spectrum(fk, num=num)]
     parts += [
-        coupled_spectrum(fk, ra, pr, j * math.pi / width, num=num, stress_free=stress_free)
+        coupled_spectrum(
+            fk, ra, pr, j * math.pi / width, num=num, stress_free=stress_free
+        )
         for j in range(1, n_max + 1)
     ]
     sigma = np.concatenate(parts)
@@ -162,21 +168,32 @@ def box_spectrum(
 
 
 def critical_rayleigh(
-    fk: float, k: float, *, pr: float = 1.0, ra_max: float = 1e7, stress_free: bool = False
+    fk: float,
+    k: float,
+    *,
+    pr: float = 1.0,
+    ra_max: float = 1e7,
+    stress_free: bool = False,
 ) -> float:
     """Rayleigh number at which the leading eigenvalue for wavenumber k crosses zero."""
 
     def growth(ra: float) -> float:
-        return float(coupled_spectrum(fk, ra, pr, k, num=1, stress_free=stress_free)[0].real)
+        return float(
+            coupled_spectrum(fk, ra, pr, k, num=1, stress_free=stress_free)[0].real
+        )
 
     if growth(ra_max) < 0.0:
         raise ValueError(f"No onset below ra = {ra_max:g} for fk = {fk}, k = {k}.")
     return brentq(growth, 0.0, ra_max, xtol=1e-8)
 
 
-def critical_rayleigh_layer(fk: float, *, pr: float = 1.0, stress_free: bool = False) -> tuple[float, float]:
+def critical_rayleigh_layer(
+    fk: float, *, pr: float = 1.0, stress_free: bool = False
+) -> tuple[float, float]:
     """Minimum over k of the critical Rayleigh number of the unbounded layer, as (ra_c, k_c)."""
     res = minimize_scalar(
-        lambda k: critical_rayleigh(fk, k, pr=pr, stress_free=stress_free), bounds=(0.5, 4.0), method="bounded"
+        lambda k: critical_rayleigh(fk, k, pr=pr, stress_free=stress_free),
+        bounds=(0.5, 4.0),
+        method="bounded",
     )
     return float(res.fun), float(res.x)

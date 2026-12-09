@@ -71,7 +71,9 @@ class ReactiveVariationalForms:
         return fk * inner(exp(theta), s) * dx
 
     @staticmethod
-    def linearized_reaction(theta: Expr, s: Argument, theta_base: Expr, fk: Expr) -> Form:
+    def linearized_reaction(
+        theta: Expr, s: Argument, theta_base: Expr, fk: Expr
+    ) -> Form:
         return fk * inner(exp(theta_base) * theta, s) * dx
 
 
@@ -105,7 +107,9 @@ class ReactiveBaseFlowAssembler(BaseAssembler):
         self._apply_dirichlet(self._wh)
 
         self._residual, self._jacobian = self._build_forms()
-        log_global(logger, logging.INFO, "Reactive base-flow assembler has been initialized.")
+        log_global(
+            logger, logging.INFO, "Reactive base-flow assembler has been initialized."
+        )
 
     @property
     def residual(self) -> dfem.Form:
@@ -152,7 +156,9 @@ class ReactiveBaseFlowAssembler(BaseAssembler):
             - VariationalForms.stiffness(theta, s)
             + ReactiveVariationalForms.reaction(theta, s, self._fk)
         )
-        return dfem.form(form, dtype=Scalar), dfem.form(derivative(form, self._wh), dtype=Scalar)
+        return dfem.form(form, dtype=Scalar), dfem.form(
+            derivative(form, self._wh), dtype=Scalar
+        )
 
     def get_matrix_forms(
         self, *, key_jac: str | int | None = None, key_res: str | int | None = None
@@ -220,7 +226,11 @@ class LinearizedReactiveAssembler(BaseAssembler):
     @property
     def dofs(self) -> dict[str, int]:
         """Local number of velocity, pressure and temperature DOFs."""
-        return {"velocity": len(self._dofs_u), "pressure": len(self._dofs_p), "temperature": len(self._dofs_t)}
+        return {
+            "velocity": len(self._dofs_u),
+            "pressure": len(self._dofs_p),
+            "temperature": len(self._dofs_t),
+        }
 
     def linear_form(self) -> Form:
         """UFL form of L, the Jacobian of the steady residual at the base flow."""
@@ -236,11 +246,15 @@ class LinearizedReactiveAssembler(BaseAssembler):
             - VariationalForms.viscous(u, v, re)
             + VariationalForms.pressure_gradient(p, v)
             + VariationalForms.divergence(u, q)
-            + ReactiveVariationalForms.buoyancy(theta, v, _constant(self._spaces, params.pr * params.ra))
+            + ReactiveVariationalForms.buoyancy(
+                theta, v, _constant(self._spaces, params.pr * params.ra)
+            )
             - VariationalForms.convection_shear(theta, s, u_b)
             - VariationalForms.convection_shear(theta_b, s, u)
             - VariationalForms.stiffness(theta, s)
-            + ReactiveVariationalForms.linearized_reaction(theta, s, theta_b, _constant(self._spaces, params.fk))
+            + ReactiveVariationalForms.linearized_reaction(
+                theta, s, theta_b, _constant(self._spaces, params.fk)
+            )
         )
 
     def mass_form(self) -> Form:
@@ -254,7 +268,10 @@ class LinearizedReactiveAssembler(BaseAssembler):
         key = str(key or f"lin_reactive_{id(self)}")
         if key not in self._mat_cache:
             log_rank(logger, logging.DEBUG, "Assembling reactive linear operator.")
-            mat = assemble_matrix(dfem.form(self.linear_form(), dtype=Scalar), bcs=list(self.dirichlet_bcs))
+            mat = assemble_matrix(
+                dfem.form(self.linear_form(), dtype=Scalar),
+                bcs=list(self.dirichlet_bcs),
+            )
             mat.assemble()
             self._mat_cache[key] = iPETScMatrix(mat)
         return self._mat_cache[key]
@@ -265,7 +282,9 @@ class LinearizedReactiveAssembler(BaseAssembler):
         if key not in self._mat_cache:
             log_rank(logger, logging.DEBUG, "Assembling reactive mass matrix.")
             mat = assemble_matrix(
-                dfem.form(self.mass_form(), dtype=Scalar), bcs=list(self.dirichlet_bcs), diagonal=0.0
+                dfem.form(self.mass_form(), dtype=Scalar),
+                bcs=list(self.dirichlet_bcs),
+                diagonal=0.0,
             )
             mat.assemble()
             self._mat_cache[key] = iPETScMatrix(mat)
@@ -275,7 +294,12 @@ class LinearizedReactiveAssembler(BaseAssembler):
         """Assemble (L, M) for L x = sigma M x."""
         L = self.assemble_linear_operator()
         M = self.assemble_mass_matrix()
-        log_rank(logger, logging.INFO, "Assembled reactive eigensystem: %s local DOFs.", self.dofs)
+        log_rank(
+            logger,
+            logging.INFO,
+            "Assembled reactive eigensystem: %s local DOFs.",
+            self.dofs,
+        )
         return L, M
 
     def get_matrix_forms(self) -> tuple[iPETScMatrix, iPETScMatrix]:
