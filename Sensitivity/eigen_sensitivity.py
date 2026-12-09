@@ -18,23 +18,24 @@ import dolfinx.mesh as dmesh
 import dolfinx.fem.petsc as fem_petsc
 from petsc4py import PETSc
 from mpi4py import MPI
-from ufl import TestFunctions, conj, dot, grad, inner, dx, nabla_grad
+from ufl import FacetNormal, Form, TestFunctions
+from ufl.core.expr import Expr
 
 from FEM.bcs import BoundaryConditions
 from FEM.operators import (
     LinearizedNavierStokesAssembler,
     StationaryNavierStokesAssembler,
+    VariationalForms,
 )
 from FEM.spaces import FunctionSpaces
-from FEM.utils import iPETScMatrix, iPETScVector, Scalar
+from FEM.utils import iMeasure, iPETScMatrix, iPETScVector, Scalar
 from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.linear import LinearSolver
 from Solver.utils import (
-    KSPType,
-    PreconditionerType,
     iEpsProblemType,
     iEpsWhich,
+    iKSP,
     iSTType,
+    use_direct_solver,
 )
 from lib.loggingutils import log_global
 
@@ -76,7 +77,6 @@ class EigenSensitivitySolver:
         target: float | complex | None = None,
         tol_direct: float = 1e-6,
         tol_adjoint: float = 1e-3,
-        tol_baseflow: float = 1e-6,
         max_it: int = 500,
         max_modes: int = 5,
     ) -> None:
@@ -91,7 +91,6 @@ class EigenSensitivitySolver:
         self._target = target
         self._tol_direct = tol_direct
         self._tol_adjoint = tol_adjoint
-        self._tol_baseflow = tol_baseflow
         self._max_it = max_it
         self._max_modes = max_modes
 
@@ -104,6 +103,8 @@ class EigenSensitivitySolver:
         self._v_func: dfem.Function | None = None  # Direct eigenfunction (mixed space)
         self._a_func: dfem.Function | None = None  # Adjoint eigenfunction (mixed space)
         self._baseflow_sensitivity: dfem.Function | None = None
+        self._outlet_markers = [tag for tag, _ in bcs.pressure]
+        self._ds = iMeasure.ds(spaces.mixed.mesh, tags)
 
         log_global(
             logger,
@@ -144,7 +145,7 @@ class EigenSensitivitySolver:
         if target is not None:
             es.solver.set_st_type(iSTType.SINVERT)
             es.solver.set_target(target)
-            es.solver.set_st_pc_type(PreconditionerType.LU)
+            use_direct_solver(es.solver.raw.getST().getKSP())
         else:
             es.solver.set_which_eigenpairs(iEpsWhich.LARGEST_REAL)
 
@@ -222,7 +223,7 @@ class EigenSensitivitySolver:
 
         # Shift-invert around sigma* to converge to the corresponding left eigenvector.
         es_adj.solver.set_st_type(iSTType.SINVERT)
-        es_adj.solver.set_st_pc_type(PreconditionerType.LU)
+        use_direct_solver(es_adj.solver.raw.getST().getKSP())
         es_adj.solver.set_target(sigma.conjugate())
         es_adj.solver.set_which_eigenpairs(iEpsWhich.TARGET_REAL)
 
@@ -274,44 +275,50 @@ class EigenSensitivitySolver:
 
         return a_func
 
-    def compute_baseflow_sensitivity(self, tol: float | None = None) -> dfem.Function:
-        """Solve for the baseflow sensitivity w.r.t. Re (implicit part of eigen-sensitivity)."""
-        tol_lin = tol if tol is not None else self._tol_baseflow
+    def _viscous(self, u: Expr, v: Expr) -> Form:
+        """Re-dependent part K(u, v) of the operator; it scales as 1/Re, so dK/dRe = -K/Re."""
+        form = -VariationalForms.viscous(u, v, self._re)
+        if self._outlet_markers:
+            form += VariationalForms.viscous_outlet(
+                u,
+                v,
+                self._re,
+                ds=self._ds,
+                n=FacetNormal(self._spaces.mixed.mesh),
+                markers=self._outlet_markers,
+            )
+        return form
+
+    def compute_baseflow_sensitivity(self) -> dfem.Function:
+        """Solve J u_Re = -dR/dRe for the base-flow sensitivity, with homogeneous Dirichlet data."""
         if self._bf_assembler is None:
             self._bf_assembler = StationaryNavierStokesAssembler(
-                self._spaces, re=self._re, bcs=self._bcs, initial_guess=self._baseflow
+                self._spaces,
+                self._bcs,
+                re=self._re,
+                tags=self._tags,
+                initial_guess=self._baseflow,
             )
         jacobian_matrix, _ = self._bf_assembler.get_matrix_forms()
 
-        u_base = self._baseflow.sub(0)
         v_test, _ = TestFunctions(self._spaces.mixed)
         rhs_form = dfem.form(
-            -(1.0 / self._re**2) * inner(grad(u_base), grad(v_test)) * dx
+            (1.0 / self._re) * self._viscous(self._baseflow.sub(0), v_test),
+            dtype=Scalar,
         )
         rhs_vec = fem_petsc.assemble_vector(rhs_form)
-        fem_petsc.apply_lifting(
-            rhs_vec,
-            [self._bf_assembler.jacobian],
-            [list(self._bf_assembler.dirichlet_bcs)],
-        )
-        fem_petsc.set_bc(rhs_vec, list(self._bf_assembler.dirichlet_bcs))
-        pinned = getattr(self._bf_assembler, "_dofs_p", None)
-        if pinned is not None:
-            for didx in np.asarray(pinned, dtype=np.int64).ravel():
-                rhs_vec.setValue(int(didx), 0.0)
+        rhs_vec.ghostUpdate(addv=PETSc.InsertMode.ADD, mode=PETSc.ScatterMode.REVERSE)
+        fem_petsc.set_bc(rhs_vec, list(self._bf_assembler.dirichlet_bcs), alpha=0.0)
 
-        rhs_vec.assemblyBegin()
-        rhs_vec.assemblyEnd()
         log_global(
             logger,
             logging.INFO,
             "Solving baseflow sensitivity linear system (steady Jacobian solve).",
         )
-        sens_vec = LinearSolver.solve(
-            jacobian_matrix, iPETScVector(rhs_vec), ksp_type=KSPType.GMRES, tol=tol_lin
-        )
+        ksp = iKSP(jacobian_matrix)
+        use_direct_solver(ksp.raw)
         sensitivity_fn = dfem.Function(self._spaces.mixed)
-        sensitivity_fn.x.array[:] = sens_vec.as_array()
+        ksp.raw.solve(rhs_vec, sensitivity_fn.x.petsc_vec)
         sensitivity_fn.x.scatter_forward()
         self._baseflow_sensitivity = sensitivity_fn
 
@@ -319,36 +326,30 @@ class EigenSensitivitySolver:
 
     def evaluate_sensitivity(
         self,
-        re: float | None = None,
         v_func: dfem.Function | None = None,
         a_func: dfem.Function | None = None,
         baseflow_sens: dfem.Function | None = None,
     ) -> complex:
-        """Evaluate the eigenvalue sensitivity."""
-        re_val = re if re is not None else self._re
-        v = v_func or self._v_func
-        a = a_func or self._a_func
-        s = baseflow_sens or self._baseflow_sensitivity
+        """Evaluate d sigma / d Re = a^H (dL/dRe) v,, split into explicit and base-flow terms."""
+        v = self._v_func if v_func is None else v_func
+        a = self._a_func if a_func is None else a_func
+        s = self._baseflow_sensitivity if baseflow_sens is None else baseflow_sens
         if v is None or a is None or s is None:
             raise RuntimeError(
                 "Direct mode, adjoint mode, and baseflow sensitivity are required to evaluate d sigma/d Re."
             )
         v_u = v.sub(0)
         a_u = a.sub(0)
-        u_mu = s.sub(0)
+        u_re = s.sub(0)
 
-        # Explicit sensitivity term
-        form_explicit = (-1.0 / re_val**2) * inner(grad(conj(a_u)), grad(v_u)) * dx
-        d_sigma_exp = dfem.assemble_scalar(dfem.form(form_explicit))
+        form_explicit = -(1.0 / self._re) * self._viscous(v_u, a_u)
+        form_base = -VariationalForms.convection_shear(
+            v_u, a_u, u_re
+        ) - VariationalForms.convection_shear(u_re, a_u, v_u)
 
-        # Implicit (baseflow) sensitivity term
-        form_base = (
-            inner(dot(u_mu, nabla_grad(v_u)), conj(a_u)) * dx
-            + inner(dot(v_u, nabla_grad(u_mu)), conj(a_u)) * dx
-        )
-        d_sigma_base = dfem.assemble_scalar(dfem.form(form_base))
-
-        return d_sigma_exp + d_sigma_base
+        comm = self._spaces.mixed.mesh.comm
+        local = dfem.assemble_scalar(dfem.form(form_explicit + form_base, dtype=Scalar))
+        return complex(comm.allreduce(local, op=MPI.SUM))
 
     def evaluate(self, target: float | complex | None = None) -> complex:
         """Compute the eigenvalue sensitivity for the given baseflow at Reynolds number Re."""

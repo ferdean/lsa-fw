@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from enum import Enum, StrEnum, auto
-from typing import Iterator, TypeAlias
+from typing import Final, Iterator, TypeAlias
 
 import numpy as np
 from petsc4py import PETSc
@@ -22,6 +22,7 @@ Depending on how PETSc was configured, `PETSc.ScalarType` will be either
 """
 
 _IS_COMPLEX_BUILD: bool = np.dtype(Scalar).kind == "c"
+_DIRECT_SOLVERS: Final[tuple[str, ...]] = ("mumps", "superlu_dist")
 
 
 class iEpsProblemType(Enum):
@@ -428,3 +429,15 @@ class iKSP:
     def reset(self) -> None:
         """Reset internal solver state for fresh reuse."""
         self._ksp.reset()
+
+
+def use_direct_solver(ksp: PETSc.KSP) -> None:
+    """Make a KSP an LU solve with MUMPS or SuperLU_dist when PETSc has one of them."""
+    ksp.setType(KSPType.PREONLY.to_petsc())
+    pc = ksp.getPC()
+    pc.setType(PreconditionerType.LU)
+    for package in _DIRECT_SOLVERS:
+        if PETSc.Sys.hasExternalPackage(package):
+            pc.setFactorSolverType(package)
+            break
+    ksp.setErrorIfNotConverged(True)

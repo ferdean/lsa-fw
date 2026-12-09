@@ -35,7 +35,6 @@ import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
 
 import numpy as np
 from mpi4py import MPI
@@ -45,17 +44,14 @@ from FEM.utils import Scalar, iPETScMatrix, iPETScVector
 from lib.loggingutils import log_global
 
 from .utils import (
-    KSPType,
-    PreconditionerType,
     iEpsProblemType,
     iEpsSolver,
     iEpsWhich,
     iKSP,
+    use_direct_solver,
 )
 
 logger = logging.getLogger(__name__)
-
-_DIRECT_SOLVERS: Final[tuple[str, ...]] = ("mumps", "superlu_dist")
 
 
 @dataclass(frozen=True)
@@ -166,7 +162,7 @@ class ResolventSolver:
     ) -> ResolventResult:
         T = self._shifted_operator(omega)
         ksp = iKSP(iPETScMatrix(T), comm=T.getComm())
-        _use_direct_solver(ksp.raw)
+        use_direct_solver(ksp.raw)
         ksp.raw.setUp()
         operator.set_solver(ksp.raw)
         eps.set_operators(iPETScMatrix(operator.mat), self._space.mass)
@@ -217,7 +213,7 @@ class ResolventSolver:
         eps.set_which_eigenpairs(iEpsWhich.LARGEST_MAGNITUDE)
         eps.set_dimensions(self._cfg.num_svd, self._cfg.ncv)
         eps.set_tolerances(self._cfg.atol, self._cfg.max_it)
-        _use_direct_solver(eps.raw.getST().getKSP())
+        use_direct_solver(eps.raw.getST().getKSP())
         return eps
 
 
@@ -377,14 +373,3 @@ def _forcing_dofs(M: PETSc.Mat) -> PETSc.IS:
     unit_row = (count == 1) & (diagonal == 1)
     dofs = start + np.flatnonzero((count > 0) & ~unit_row)
     return PETSc.IS().createGeneral(dofs.astype(PETSc.IntType), comm=M.getComm())
-
-
-def _use_direct_solver(ksp: PETSc.KSP) -> None:
-    ksp.setType(KSPType.PREONLY.to_petsc())
-    pc = ksp.getPC()
-    pc.setType(PreconditionerType.LU)
-    for package in _DIRECT_SOLVERS:
-        if PETSc.Sys.hasExternalPackage(package):
-            pc.setFactorSolverType(package)
-            break
-    ksp.setErrorIfNotConverged(True)
