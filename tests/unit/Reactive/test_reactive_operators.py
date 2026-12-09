@@ -91,7 +91,7 @@ def test_conduction_state_matches_slab(free_slip: Cavity, conduction: dfem.Funct
     exact.interpolate(lambda x: state.theta(x[1] - 1.0))
     assert np.max(np.abs(theta.x.array - exact.x.array)) < 1e-3
     velocity = conduction.sub(VELOCITY).collapse()
-    assert np.max(np.abs(velocity.x.array)) < 1e-3
+    assert np.max(np.abs(velocity.x.array)) < 2e-5 * _PARAMS.pr * _PARAMS.ra
 
 
 def test_free_slip_spectrum_matches_reference(free_slip: Cavity, conduction: dfem.Function) -> None:

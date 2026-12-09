@@ -236,11 +236,11 @@ class LinearizedReactiveAssembler(BaseAssembler):
             - VariationalForms.viscous(u, v, re)
             + VariationalForms.pressure_gradient(p, v)
             + VariationalForms.divergence(u, q)
-            + ReactiveVariationalForms.buoyancy(theta, v, params.pr * params.ra)
+            + ReactiveVariationalForms.buoyancy(theta, v, _constant(self._spaces, params.pr * params.ra))
             - VariationalForms.convection_shear(theta, s, u_b)
             - VariationalForms.convection_shear(theta_b, s, u)
             - VariationalForms.stiffness(theta, s)
-            + ReactiveVariationalForms.linearized_reaction(theta, s, theta_b, params.fk)
+            + ReactiveVariationalForms.linearized_reaction(theta, s, theta_b, _constant(self._spaces, params.fk))
         )
 
     def mass_form(self) -> Form:
