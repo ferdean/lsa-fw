@@ -14,10 +14,10 @@
         "attr-defined",
         "--disable-error-code",
         "name-defined",
-        "FEM",
+        "fem",
         "lib",
-        "Meshing",
-        "Solver",
+        "meshing",
+        "solver",
         "tests"
       ],
       "options": {

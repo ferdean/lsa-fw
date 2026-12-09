@@ -12,17 +12,17 @@ from pathlib import Path
 import logging
 from typing import Final
 
-from FEM.plot import plot_mixed_function
-from Meshing.plot import PlotMode
-from Meshing.utils import Geometry
+from fem.plot import plot_mixed_function
+from meshing.plot import PlotMode
+from meshing.utils import Geometry
 from config import load_cylinder_flow_config
 import dolfinx.fem as dfem
 
-from FEM.spaces import FunctionSpaceType, define_spaces
-from FEM.utils import iPETScMatrix
-from Meshing.core import Mesher
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import PreconditionerType, iSTType
+from fem.spaces import FunctionSpaceType, define_spaces
+from fem.utils import iPETScMatrix
+from meshing.core import Mesher
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import PreconditionerType, iSTType
 from lib.loggingutils import setup_logging
 
 __show_plots__ = False

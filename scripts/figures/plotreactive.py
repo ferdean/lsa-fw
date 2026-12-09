@@ -1,7 +1,7 @@
 """Reactive cavity figures: explosion-limit verification and neutral curves of the onset of convection.
 
-Reads the CSV files of `python -m Reactive sweep` (ra = 0) and `python -m Reactive neutral` and draws them over the
-one-dimensional reference of `Reactive.reference`. Run from the repository root, for example
+Reads the CSV files of `python -m reactive sweep` (ra = 0) and `python -m reactive neutral` and draws them over the
+one-dimensional reference of `reactive.reference`. Run from the repository root, for example
 
     python3 -m scripts.figures.plotreactive --sweep out/reactive/fk_sweep.csv \
         --neutral out/reactive/neutral_free_slip.csv out/reactive/neutral_no_slip.csv
@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from Reactive.reference import FK_CRITICAL, critical_rayleigh, thermal_spectrum
+from reactive.reference import FK_CRITICAL, critical_rayleigh, thermal_spectrum
 
 from scripts.figures.style import style_axis
 
@@ -86,14 +86,14 @@ def plot_neutral_curves(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Reactive cavity figures")
     parser.add_argument(
-        "--sweep", type=Path, help="CSV of `python -m Reactive sweep` at ra = 0"
+        "--sweep", type=Path, help="CSV of `python -m reactive sweep` at ra = 0"
     )
     parser.add_argument(
         "--neutral",
         type=Path,
         nargs="*",
         default=[],
-        help="CSVs of `python -m Reactive neutral`",
+        help="CSVs of `python -m reactive neutral`",
     )
     parser.add_argument(
         "--labels", nargs="*", default=None, help="Legend labels of the neutral CSVs"

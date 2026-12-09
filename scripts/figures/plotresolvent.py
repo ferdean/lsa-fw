@@ -1,6 +1,6 @@
 """Resolvent figures: the gains against the Strouhal number and the leading optimal forcing and response.
 
-Reads the folder written by `python -m Solver resolvent --export <folder>` and maps the forcing and response at the
+Reads the folder written by `python -m solver resolvent --export <folder>` and maps the forcing and response at the
 frequency of the largest gain onto the mixed function space of the geometry the operators were assembled on. Run from
 the repository root in the complex build, for example
 
@@ -18,12 +18,12 @@ import numpy as np
 import pandas as pd
 
 from config import load_cylinder_flow_config
-from FEM.plot import as_real, linear_triangulation, linearize_mixed_function
-from FEM.spaces import define_spaces
-from FEM.utils import iPETScVector
+from fem.plot import as_real, linear_triangulation, linearize_mixed_function
+from fem.spaces import define_spaces
+from fem.utils import iPETScVector
 from lib.loggingutils import setup_logging
-from Meshing.core import Mesher
-from Meshing.utils import Geometry
+from meshing.core import Mesher
+from meshing.utils import Geometry
 
 from scripts.figures.style import add_colorbar, style_axis
 

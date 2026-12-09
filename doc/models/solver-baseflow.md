@@ -174,10 +174,10 @@ load_function(input_folder: Path, spaces: FunctionSpaces, *, name: str = "basefl
 ## Example
 
 ```python
-from Meshing import Mesher, Geometry
-from FEM.spaces import define_spaces, FunctionSpaceType
-from FEM.bcs import define_bcs
-from Solver.baseflow import BaseFlowSolver
+from meshing import Mesher, Geometry
+from fem.spaces import define_spaces, FunctionSpaceType
+from fem.bcs import define_bcs
+from solver.baseflow import BaseFlowSolver
 
 mesher = Mesher.from_geometry(Geometry.CYLINDER_FLOW, cfg)
 mesher.mark_boundary_facets(marker_fn)
@@ -199,7 +199,7 @@ baseflow = solver.solve(
 The baseflow solver can be called from the command line via:
 
 ```bash
-python -m Solver baseflow \
+python -m solver baseflow \
     --geometry cylinder_flow \ # example
     --config path/to/config/file \
     --facet-config path/to/facets/config/file \

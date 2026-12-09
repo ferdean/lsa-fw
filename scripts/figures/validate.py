@@ -13,17 +13,17 @@ from typing import Final, Literal
 import dolfinx.fem as dfem
 import matplotlib.pyplot as plt
 import pandas as pd
-from FEM.plot import (
+from fem.plot import (
     as_real,
     linear_triangulation,
     linearize_mixed_function,
     plot_mixed_function,
 )
-from FEM.spaces import define_spaces
-from Meshing.core import Mesher
-from Meshing.plot import PlotMode
-from Meshing.utils import Geometry
-from Solver.baseflow import load_function
+from fem.spaces import define_spaces
+from meshing.core import Mesher
+from meshing.plot import PlotMode
+from meshing.utils import Geometry
+from solver.baseflow import load_function
 from config import load_cylinder_flow_config
 from lib.loggingutils import setup_logging
 from matplotlib.patches import Circle

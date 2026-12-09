@@ -102,7 +102,7 @@ resolvent() {
     if [[ ! -d "$dir/matrices" ]]; then
         campaign "$ASSEMBLE_MODE" resolvent assemble --geometry "$geometry" --cases "$CASES" --re "$RESOLVENT_RE"
     fi
-    run complex resolvent python3 -m Solver resolvent \
+    run complex resolvent python3 -m solver resolvent \
         --operator "$dir/matrices/A.mtx" --mass "$dir/matrices/M.mtx" --export "$out" "$@"
 }
 

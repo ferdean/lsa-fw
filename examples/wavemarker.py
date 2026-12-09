@@ -1,15 +1,15 @@
 from pathlib import Path
 from typing import Final
 
-from FEM.plot import plot_mixed_function
-from Meshing.plot import PlotMode
+from fem.plot import plot_mixed_function
+from meshing.plot import PlotMode
 
-from FEM.spaces import FunctionSpaceType, define_spaces
-from Meshing.core import Mesher
-from Meshing.utils import Geometry
-from Solver.baseflow import export_function, load_function
+from fem.spaces import FunctionSpaceType, define_spaces
+from meshing.core import Mesher
+from meshing.utils import Geometry
+from solver.baseflow import export_function, load_function
 from config import load_cylinder_flow_config
-from Sensitivity.sensitivity import compute_receptivity_from_modes
+from sensitivity.sensitivity import compute_receptivity_from_modes
 from lib.loggingutils import setup_logging
 
 setup_logging(verbose=True)

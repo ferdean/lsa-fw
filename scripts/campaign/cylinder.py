@@ -32,23 +32,23 @@ from petsc4py import PETSc
 from slepc4py import SLEPc
 
 from config import load_bc_config, load_cylinder_flow_config, load_facet_config
-from FEM.bcs import BoundaryConditions, define_bcs
-from FEM.operators import LinearizedNavierStokesAssembler
-from FEM.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
-from FEM.utils import Scalar, iPETScMatrix
+from fem.bcs import BoundaryConditions, define_bcs
+from fem.operators import LinearizedNavierStokesAssembler
+from fem.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
+from fem.utils import Scalar, iPETScMatrix
 from lib.loggingutils import setup_logging
-from Meshing.core import Mesher
-from Meshing.utils import Geometry
-from Sensitivity import EigenSensitivitySolver, compute_receptivity_from_modes
-from Solver.baseflow import (
+from meshing.core import Mesher
+from meshing.utils import Geometry
+from sensitivity import EigenSensitivitySolver, compute_receptivity_from_modes
+from solver.baseflow import (
     BaseFlowSolver,
     compute_drag,
     compute_recirculation_length,
     export_function,
     load_function,
 )
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import PreconditionerType, iSTType
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import PreconditionerType, iSTType
 
 CFG_DIR: Final[Path] = Path("config_files") / "2D" / "cylinder"
 CASES_DIR: Final[Path] = Path("cases") / "cylinder"

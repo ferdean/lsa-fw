@@ -23,8 +23,8 @@ from mpi4py import MPI
 from ufl import dx, inner
 
 from lib.loggingutils import setup_logging
-from Sensitivity import EigenSensitivitySolver
-from Solver.baseflow import export_function, load_function
+from sensitivity import EigenSensitivitySolver
+from solver.baseflow import export_function, load_function
 
 from scripts.campaign.cylinder import (
     CASES_DIR,

@@ -2,18 +2,18 @@ import logging
 from pathlib import Path
 
 import numpy as np
-from FEM.bcs import define_bcs
-from FEM.spaces import FunctionSpaceType, define_spaces
-from Solver.baseflow import BaseFlowSolver
+from fem.bcs import define_bcs
+from fem.spaces import FunctionSpaceType, define_spaces
+from solver.baseflow import BaseFlowSolver
 from dolfinx.mesh import Mesh
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.ticker import MaxNLocator, AutoMinorLocator
 
-from Meshing.core import Mesher
-from Meshing.utils import Geometry
-from Meshing.plot import gather_mesh_from_ranks
-from Meshing.adapt import adapt_mesh
+from meshing.core import Mesher
+from meshing.utils import Geometry
+from meshing.plot import gather_mesh_from_ranks
+from meshing.adapt import adapt_mesh
 from config import load_bc_config, load_cylinder_flow_config, load_facet_config
 from lib.loggingutils import log_global, setup_logging
 

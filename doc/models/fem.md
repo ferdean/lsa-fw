@@ -48,7 +48,7 @@ More precisely, the triangulation $\mathcal{T}_h$ is a subdivision of $\Omega$ i
 
 ## Implementation
 
-The `FEM` module provides function space definitions, boundary condition configuration, and variational form support for incompressible Navier–Stokes problems in the LSA-FW framework.
+The `fem` module provides function space definitions, boundary condition configuration, and variational form support for incompressible Navier–Stokes problems in the LSA-FW framework.
 
 It is built on top of FEniCSx and supports modular, extensible finite element formulations with a focus on clean APIs.
 

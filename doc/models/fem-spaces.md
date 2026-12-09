@@ -199,7 +199,7 @@ For advanced use cases requiring manual element construction, this interface can
 ### Example
 
 ```python
-from FEM.spaces import define_spaces, FunctionSpaceType
+from fem.spaces import define_spaces, FunctionSpaceType
 
 spaces = define_spaces(mesh, FunctionSpaceType.MINI)
 V, Q = spaces.velocity, spaces.pressure

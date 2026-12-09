@@ -86,8 +86,8 @@ from pathlib import Path
 
 import numpy as np
 
-from FEM.utils import iPETScMatrix
-from Solver.resolvent import ResolventConfig, ResolventSolver, export_results
+from fem.utils import iPETScMatrix
+from solver.resolvent import ResolventConfig, ResolventSolver, export_results
 
 L = iPETScMatrix.from_path("matrices/A.mtx")
 M = iPETScMatrix.from_path("matrices/M.mtx")
@@ -100,7 +100,7 @@ export_results(results, Path("resolvent"))
 ### CLI
 
 ```bash
-python -m Solver resolvent \
+python -m solver resolvent \
     --operator matrices/A.mtx --mass matrices/M.mtx \
     --omega-min 0.1 --omega-max 2.0 --n-omega 50 \
     --num-svd 3 --export resolvent

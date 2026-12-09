@@ -14,10 +14,10 @@ import numpy as np
 from mpi4py import MPI
 
 from config import load_cylinder_flow_config
-from FEM.spaces import define_spaces
-from Meshing.core import Mesher
-from Meshing.plot import get_mesh_summary
-from Meshing.utils import Geometry
+from fem.spaces import define_spaces
+from meshing.core import Mesher
+from meshing.plot import get_mesh_summary
+from meshing.utils import Geometry
 
 
 def get_triangle_quality(mesh: dmesh.Mesh) -> tuple[float, float]:

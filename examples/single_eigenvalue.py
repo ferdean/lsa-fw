@@ -18,15 +18,15 @@ from typing import Final
 
 import dolfinx.fem as dfem
 
-from FEM.plot import plot_mixed_function
-from FEM.spaces import FunctionSpaceType, define_spaces
-from FEM.utils import iPETScMatrix
-from Meshing.core import Mesher
-from Meshing.plot import PlotMode
-from Meshing.utils import Geometry
-from Solver.baseflow import export_function
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import PreconditionerType, iEpsWhich, iSTType
+from fem.plot import plot_mixed_function
+from fem.spaces import FunctionSpaceType, define_spaces
+from fem.utils import iPETScMatrix
+from meshing.core import Mesher
+from meshing.plot import PlotMode
+from meshing.utils import Geometry
+from solver.baseflow import export_function
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import PreconditionerType, iEpsWhich, iSTType
 
 from config import load_cylinder_flow_config
 from lib.loggingutils import setup_logging

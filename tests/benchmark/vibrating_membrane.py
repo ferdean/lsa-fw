@@ -28,17 +28,17 @@ from dolfinx.fem.petsc import assemble_matrix
 from ufl import TestFunction, TrialFunction
 
 from config import load_bc_config, load_facet_config, BoundaryConditionsConfig
-from FEM.bcs import (
+from fem.bcs import (
     BoundaryConditionType,
     _wrap_constant_vector,  # HACK: no private methods should be used
 )
-from FEM.operators import VariationalForms
-from FEM.spaces import iElementFamily
-from FEM.utils import iComplexPETScVector, iPETScMatrix
-from Meshing.core import Mesher
-from Meshing.utils import Shape, iCellType
-from Solver.eigen import EigenSolver, EigensolverConfig, iEpsProblemType
-from Solver.utils import PreconditionerType, iSTType
+from fem.operators import VariationalForms
+from fem.spaces import iElementFamily
+from fem.utils import iComplexPETScVector, iPETScMatrix
+from meshing.core import Mesher
+from meshing.utils import Shape, iCellType
+from solver.eigen import EigenSolver, EigensolverConfig, iEpsProblemType
+from solver.utils import PreconditionerType, iSTType
 from scripts.figures.style import style_axis
 
 _A: Final[float] = 2.0

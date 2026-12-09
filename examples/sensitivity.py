@@ -4,15 +4,15 @@ import logging
 from pathlib import Path
 from typing import Final
 
-from FEM.bcs import define_bcs
-from FEM.plot import plot_mixed_function
-from FEM.spaces import FunctionSpaceType, define_spaces
-from FEM.utils import iPETScMatrix
-from Meshing.core import Mesher
-from Meshing.plot import PlotMode
-from Meshing.utils import Geometry
-from Sensitivity import EigenSensitivitySolver
-from Solver.baseflow import export_function, load_function
+from fem.bcs import define_bcs
+from fem.plot import plot_mixed_function
+from fem.spaces import FunctionSpaceType, define_spaces
+from fem.utils import iPETScMatrix
+from meshing.core import Mesher
+from meshing.plot import PlotMode
+from meshing.utils import Geometry
+from sensitivity import EigenSensitivitySolver
+from solver.baseflow import export_function, load_function
 
 from config import load_bc_config, load_cylinder_flow_config, load_facet_config
 from lib.loggingutils import setup_logging

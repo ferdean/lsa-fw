@@ -200,9 +200,9 @@ Constructs an eigensolver on matrices $A$ (and optional $M$), validates shapes, 
 ### Basic generalized solve with target on the real axis
 
 ```python
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import iEpsProblemType, iEpsWhich
-from FEM.utils import iPETScMatrix
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import iEpsProblemType, iEpsWhich
+from fem.utils import iPETScMatrix
 
 A = iPETScMatrix.from_path("cases/cylinder/matrices/re_50/A.mtx")
 M = iPETScMatrix.from_path("cases/cylinder/matrices/re_50/M.mtx")
@@ -221,8 +221,8 @@ for k, (lam, vec) in enumerate(pairs, 1):
 ### Shift-and-invert with preconditioning
 
 ```python
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import iEpsProblemType, iSTType, PreconditionerType, iEpsWhich
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import iEpsProblemType, iSTType, PreconditionerType, iEpsWhich
 
 cfg = EigensolverConfig(num_eig=6, problem_type=iEpsProblemType.GHEP, atol=1e-8, max_it=500)
 es = EigenSolver(A, M, cfg)
@@ -243,7 +243,7 @@ for idx, (val, vec) in enumerate(pairs, start=1):
 ### Interval and rectangle selection
 
 ```python
-from Solver.utils import iEpsWhich
+from solver.utils import iEpsWhich
 
 es.solver.set_which_eigenpairs(iEpsWhich.ALL)
 es.solver.set_interval(a=0.0, b=1.0)  # Real interval [0,1]
@@ -255,7 +255,7 @@ pairs = es.solve()
 ### Polynomial filtering
 
 ```python
-from Solver.utils import iSTType, iEpsWhich
+from solver.utils import iSTType, iEpsWhich
 
 # User can configure FILTER via PETSc/SLEPc options (degree, window) and combine with which/target
 es.solver.set_st_type(iSTType.FILTER)

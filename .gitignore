@@ -15,5 +15,5 @@ tests.py
 *.csv
 !scripts/figures/data/*.csv
 *.log
-!tests/FEM/test_data/test_mesh.h5
-!tests/FEM/test_data/test_mesh.xdmf
+!tests/fem/test_data/test_mesh.h5
+!tests/fem/test_data/test_mesh.xdmf

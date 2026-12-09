@@ -4,13 +4,13 @@ from pathlib import Path
 from typing import Final
 
 from config import load_cylinder_flow_config
-from FEM.spaces import define_spaces
+from fem.spaces import define_spaces
 from lib.loggingutils import setup_logging
-from Meshing.adapt import adapt_mesh
-from Meshing.core import Mesher
-from Meshing.plot import get_mesh_summary
-from Meshing.utils import Geometry
-from Solver.baseflow import load_function
+from meshing.adapt import adapt_mesh
+from meshing.core import Mesher
+from meshing.plot import get_mesh_summary
+from meshing.utils import Geometry
+from solver.baseflow import load_function
 
 from scripts.figures.mesh_quality import print_mesh_summary
 

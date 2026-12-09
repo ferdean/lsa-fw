@@ -176,8 +176,8 @@ gmres_solve(
 ## Example Usage
 
 ```python
-from FEM.operators import StokesAssembler
-from Solver.linear import LinearSolver
+from fem.operators import StokesAssembler
+from solver.linear import LinearSolver
 
 assembler = StokesAssembler(spaces, bcs=bcs)
 solver = LinearSolver(assembler)

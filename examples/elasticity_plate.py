@@ -8,24 +8,24 @@ from typing import Final
 import numpy as np
 import dolfinx.fem as dfem
 
-from Elasticity.bcs import AxisNormalBc, define_bcs
-from Elasticity.operators import ElasticityEigenAssembler
-from Elasticity.plot import (
+from elasticity.bcs import AxisNormalBc, define_bcs
+from elasticity.operators import ElasticityEigenAssembler
+from elasticity.plot import (
     DisplacementPlotConfig,
     plot_displacement,
 )
-from Elasticity.spaces import define_space
-from Elasticity.utils import (
+from elasticity.spaces import define_space
+from elasticity.utils import (
     compute_density_sensitivity_analytical,
     compute_density_sensitivity_fd,
     process_modes,
     process_sensitivity,
 )
-from Meshing.core import Mesher
-from Meshing.plot import plot_mesh
-from Meshing.utils import Shape, iCellType
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import PreconditionerType, iEpsProblemType, iSTType
+from meshing.core import Mesher
+from meshing.plot import plot_mesh
+from meshing.utils import Shape, iCellType
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import PreconditionerType, iEpsProblemType, iSTType
 from config import load_facet_config
 from lib.loggingutils import setup_logging
 

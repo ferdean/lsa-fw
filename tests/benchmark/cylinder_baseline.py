@@ -34,16 +34,16 @@ from scipy.io import mminfo
 from slepc4py import SLEPc
 
 from config import load_bc_config, load_cylinder_flow_config, load_facet_config
-from FEM.bcs import BoundaryConditions, define_bcs
-from FEM.operators import LinearizedNavierStokesAssembler
-from FEM.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
-from FEM.utils import Scalar, iPETScMatrix
-from Meshing.adapt import adapt_mesh
-from Meshing.core import Mesher
-from Meshing.utils import Geometry
-from Solver.baseflow import BaseFlowSolver, compute_drag, compute_recirculation_length
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import PreconditionerType, iSTType
+from fem.bcs import BoundaryConditions, define_bcs
+from fem.operators import LinearizedNavierStokesAssembler
+from fem.spaces import FunctionSpaces, FunctionSpaceType, define_spaces
+from fem.utils import Scalar, iPETScMatrix
+from meshing.adapt import adapt_mesh
+from meshing.core import Mesher
+from meshing.utils import Geometry
+from solver.baseflow import BaseFlowSolver, compute_drag, compute_recirculation_length
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import PreconditionerType, iSTType
 from lib.loggingutils import setup_logging
 
 _CFG_DIR: Final[Path] = Path("config_files") / "2D" / "cylinder"

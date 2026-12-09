@@ -216,11 +216,11 @@ LinearizedNavierStokesAssembler(
 ```python
 from pathlib import Path
 
-from FEM.operators import LinearizedNavierStokesAssembler
-from FEM.spaces import define_spaces
-from FEM.bcs import define_bcs
-from Meshing.core import Mesher
-from Solver.baseflow import load_function
+from fem.operators import LinearizedNavierStokesAssembler
+from fem.spaces import define_spaces
+from fem.bcs import define_bcs
+from meshing.core import Mesher
+from solver.baseflow import load_function
 from config import load_cylinder_flow_config, load_bc_config, load_facet_config
 
 # Load mesh and tags

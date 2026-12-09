@@ -13,13 +13,13 @@ from pathlib import Path
 from mpi4py import MPI
 
 from config import load_bc_config, load_facet_config
-from FEM.bcs import define_bcs
-from FEM.operators import LinearizedNavierStokesAssembler
-from FEM.spaces import FunctionSpaceType, define_spaces
+from fem.bcs import define_bcs
+from fem.operators import LinearizedNavierStokesAssembler
+from fem.spaces import FunctionSpaceType, define_spaces
 from lib.loggingutils import setup_logging
-from Meshing.core import Mesher
-from Meshing.utils import Shape, iCellType
-from Solver.baseflow import BaseFlowSolver
+from meshing.core import Mesher
+from meshing.utils import Shape, iCellType
+from solver.baseflow import BaseFlowSolver
 
 # Suppress logging inside the worker (clean stdout)
 setup_logging(disabled=True)

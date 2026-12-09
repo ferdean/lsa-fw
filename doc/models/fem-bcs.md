@@ -254,7 +254,7 @@ Load the configuration and build the container:
 from pathlib import Path
 
 from config import load_bc_config
-from FEM.bcs import BoundaryCondition, define_bcs
+from fem.bcs import BoundaryCondition, define_bcs
 
 path = Path("...")  # Path to bcs.toml
 

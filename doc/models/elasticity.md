@@ -3,7 +3,7 @@
 The LSA-FW project aims to develop a generalizable FEniCSx-based framework.
 While its primary focus is the linear stability analysis of incompressible Navier–Stokes flows, a key goal is to make it straightforward to implement other classes of physical problems within the same architecture.
 
-To demonstrate this extensibility, the `Elasticity` module serves as a working example.
+To demonstrate this extensibility, the `elasticity` module serves as a working example.
 It provides an interface to compute eigenfrequencies and eigenmodes of undamped, isotropic materials under small-strain conditions.
 
 ## Notation and Concepts

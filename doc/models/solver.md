@@ -17,11 +17,11 @@ Such systems are solved using iterative Newton-type methods, which require repea
 * Generalized eigenvalue problems of the form $\mathbf{A} \mathbf{x} = \lambda \mathbf{B x},$ with $\mathbf{A, B} \in \mathbb{R}^{n \times n}$ (or $\mathbb{C}^{n \times n}$), where $\mathbf{B}$ is often symmetric positive-definite.
 These arise in linear stability analysis, where $\lambda$ represents growth rates or frequencies of perturbations.
 
-The `Solver` module provides a unified interface to these problem classes, built on **PETSc** (for scalable linear and nonlinear solvers) and **SLEPc** (for large-scale eigenvalue problems).
+The `solver` module provides a unified interface to these problem classes, built on **PETSc** (for scalable linear and nonlinear solvers) and **SLEPc** (for large-scale eigenvalue problems).
 
 ## Implementation
 
-The `Solver` package acts as the computational backbone of LSA-FW.
+The `solver` package acts as the computational backbone of LSA-FW.
 It integrates with finite element operators assembled in the FEM module and provides robust, configurable solution strategies.
 
 It leverages
@@ -53,17 +53,17 @@ It leverages
 
 ### Python Scripting
 
-The `Solver` package can be used directly in Python to compute steady baseflows, assemble linear stability matrices, and solve eigenvalue problems.
+The `solver` package can be used directly in Python to compute steady baseflows, assemble linear stability matrices, and solve eigenvalue problems.
 
 #### Steady Baseflow
 
 ```python
-from FEM.spaces import define_spaces, FunctionSpaceType
-from FEM.bcs import define_bcs, BoundaryCondition
-from Meshing.core import Mesher
-from Meshing.geometries import Geometry
+from fem.spaces import define_spaces, FunctionSpaceType
+from fem.bcs import define_bcs, BoundaryCondition
+from meshing.core import Mesher
+from meshing.geometries import Geometry
 from config import load_cylinder_flow_config, load_bc_config
-from Solver.baseflow import BaseFlowSolver
+from solver.baseflow import BaseFlowSolver
 
 # Load geometry and boundary condition configs
 geo_cfg = load_cylinder_flow_config("...")
@@ -87,9 +87,9 @@ This script computes the steady Navier–Stokes baseflow around a cylinder at Re
 #### Eigenvalue Problem
 
 ```python
-from Solver.eigen import EigenSolver, EigensolverConfig
-from Solver.utils import iEpsProblemType, iEpsWhich, iSTType, PreconditionerType
-from FEM.utils import iPETScMatrix
+from solver.eigen import EigenSolver, EigensolverConfig
+from solver.utils import iEpsProblemType, iEpsWhich, iSTType, PreconditionerType
+from fem.utils import iPETScMatrix
 
 # Load (assembled) matrices
 A = iPETScMatrix.from_path("...")
@@ -125,7 +125,7 @@ All solver functionality is also accessible from the command line.
 Running with `--help` shows all options:
 
 ```bash
-python -m Solver --help
+python -m solver --help
 ```
 
 The CLI provides the subcommands `baseflow`, `assemble`, `eigen` and `resolvent`.
@@ -134,7 +134,7 @@ The resolvent subcommand is described in the [resolvent solver documentation](so
 #### Steady Baseflow (`baseflow`)
 
 ```bash
-python -m Solver -p baseflow \
+python -m solver -p baseflow \
     --geometry cylinder_flow \
     --config config_files/2D/cylinder/cylinder_flow.toml \
     --facet-config config_files/2D/cylinder/mesh_tags.toml \
@@ -146,7 +146,7 @@ This command generates the cylinder-flow mesh, applies boundary conditions, and 
 The run can be parallelised with MPI:
 
 ```bash
-mpirun -n 4 python -m Solver -p baseflow --geometry cylinder_flow --config ...
+mpirun -n 4 python -m solver -p baseflow --geometry cylinder_flow --config ...
 ```
 
 Output (mesh, baseflow solution, and logs) can be cached with `--output-path`.

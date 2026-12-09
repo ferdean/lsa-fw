@@ -156,7 +156,7 @@ $$
 S_w(\mathbf{x}) = \frac{\lVert\mathbf{a}(\mathbf{x})\rVert\,\lVert\mathbf{v}(\mathbf{x})\rVert}{\lvert\langle\mathbf{a},\mathbf{v}\rangle\rvert}.
 $$
 
-`Sensitivity.compute_receptivity_from_modes` evaluates $S_w$ from the velocity parts of both modes, projects it onto the pressure space and scales it to unit maximum, so the denominator only sets the scale.
+`sensitivity.compute_receptivity_from_modes` evaluates $S_w$ from the velocity parts of both modes, projects it onto the pressure space and scales it to unit maximum, so the denominator only sets the scale.
 
 ### Baseflow Sensitivity Equations
 
@@ -268,7 +268,7 @@ The real part of $(12)$ is the growth-rate sensitivity and the imaginary part th
 
 ## Implementation in LSA-FW
 
-`Sensitivity.EigenSensitivitySolver` takes the baseflow, the baseflow boundary conditions and the assembled pair $(\mathbf{A}, \mathbf{B})$ (complex PETSc build):
+`sensitivity.EigenSensitivitySolver` takes the baseflow, the baseflow boundary conditions and the assembled pair $(\mathbf{A}, \mathbf{B})$ (complex PETSc build):
 
 ```python
 solver = EigenSensitivitySolver(spaces, bcs, baseflow, re, A=A, M=M, tags=facet_tags, target=target)
@@ -284,7 +284,7 @@ d_sigma = solver.evaluate()
 
 All factorizations use LU with MUMPS (or SuperLU_dist) when PETSc provides it.
 
-The unit test `tests/unit/Sensitivity/test_eigen_sensitivity.py` compares $(12)$ with a central finite difference of the eigenvalue, $(\sigma(\text{Re}+\delta) - \sigma(\text{Re}-\delta))/2\delta$, on a developing channel flow, with and without pressure outlet conditions.
+The unit test `tests/unit/sensitivity/test_eigen_sensitivity.py` compares $(12)$ with a central finite difference of the eigenvalue, $(\sigma(\text{Re}+\delta) - \sigma(\text{Re}-\delta))/2\delta$, on a developing channel flow, with and without pressure outlet conditions.
 
 ## References
 

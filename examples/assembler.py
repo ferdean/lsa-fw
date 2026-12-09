@@ -8,14 +8,14 @@ from typing import Final
 
 import numpy as np
 
-from FEM.bcs import define_bcs
-from FEM.operators import LinearizedNavierStokesAssembler
-from FEM.spaces import define_spaces, FunctionSpaceType
-from FEM.utils import Scalar
-from Meshing.core import Mesher
-from Meshing.plot import PlotMode, plot_mesh
-from Meshing.utils import Geometry
-from Solver.baseflow import BaseFlowSolver, export_function
+from fem.bcs import define_bcs
+from fem.operators import LinearizedNavierStokesAssembler
+from fem.spaces import define_spaces, FunctionSpaceType
+from fem.utils import Scalar
+from meshing.core import Mesher
+from meshing.plot import PlotMode, plot_mesh
+from meshing.utils import Geometry
+from solver.baseflow import BaseFlowSolver, export_function
 
 from config import (
     load_bc_config,
