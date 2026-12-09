@@ -168,7 +168,7 @@ def compute_recirculation_length(
     u = baseflow.sub(0).collapse()
     gdim = u.function_space.mesh.geometry.dim
     with u.x.petsc_vec.localForm() as u_local:
-        uv = u_local.getArray().reshape((-1, gdim))  # (u_x, u_y)
+        uv = u_local.getArray().real.reshape((-1, gdim))  # (u_x, u_y)
 
     coords = u.function_space.tabulate_dof_coordinates()[:, :gdim]
 
@@ -208,7 +208,7 @@ def compute_drag(
     Fx_form = dot(traction, ex) * ds(subdomain_data=facet_tags)(cylinder_marker)
 
     Fx = dfem.assemble_scalar(dfem.form(Fx_form, dtype=Scalar))
-    return abs(float(Fx))
+    return abs(float(np.real(Fx)))
 
 
 def export_function(
