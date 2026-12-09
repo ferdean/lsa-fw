@@ -1,8 +1,14 @@
-"""Generic script generating all framework-validation plots and quantities."""
+"""Validation figures of Ch. 4 and the Table 4.1 mesh summary, from the outputs of `scripts.campaign.cylinder`.
 
+Run from the repository root:
+
+    python3 -m scripts.figures.validate --sweep-mesh geometry --field-mesh geometry_fine
+"""
+
+import argparse
 import math
 from pathlib import Path
-from typing import Final, Literal, Sequence
+from typing import Final, Literal
 
 import dolfinx.fem as dfem
 import matplotlib.pyplot as plt
@@ -28,31 +34,33 @@ from scripts.figures.style import add_colorbar, style_axis
 setup_logging(verbose=False)
 
 _ROOT: Final[Path] = Path(__file__).parents[2]
-_CASE_DIR: Final[Path] = _ROOT / "cases" / "cylinder" / "reynolds_60.0_plots"
+_CASES_DIR: Final[Path] = _ROOT / "cases" / "cylinder"
 _CONFIG_DIR: Final[Path] = _ROOT / "config_files" / "2D" / "cylinder"
-_DATA_DIR: Final[Path] = Path(__file__).parent / "data"
+_LITERATURE_CSV: Final[Path] = Path(__file__).parent / "data" / "literature.csv"
 _OUTPUT_DIR: Final[Path] = _ROOT / "out" / "figures"
+_BASEFLOW_RE_MAX: Final[float] = 50.0
+_SPECTRA_MARKERS: Final[tuple[tuple[str, str], ...]] = (
+    ("o", "k"),
+    ("s", "0.7"),
+    ("D", "0.4"),
+    ("^", "0.125"),
+)
 _GR: Final[float] = (1 + math.sqrt(5)) / 2
 _EXTENSIONS: Final[tuple[Literal["png", "pdf"], ...]] = ("png", "pdf")
 
 
-def _read_csv_if_exists(path: Path | None) -> pd.DataFrame | None:
-    """Return DataFrame if CSV exists, otherwise None."""
-    if path is None or not path.exists():
-        return None
-    return pd.read_csv(path)
+def _literature(quantity: str) -> pd.DataFrame:
+    """Literature values of one quantity, in the conventions of the code."""
+    df = pd.read_csv(_LITERATURE_CSV)
+    return df[df["quantity"] == quantity]
 
 
-def _plot_baseflow_data(
-    file_path: Path,
-    ext: Literal["pdf", "png"] = "png",
-    expected_drag_csv: Path | None = None,
-    expected_recirc_csv: Path | None = None,
-) -> None:
-    """Plot baseflow validation data."""
+def _plot_baseflow_data(file_path: Path, ext: Literal["pdf", "png"] = "png") -> None:
+    """Plot drag and recirculation length against Re with the literature values."""
     df = pd.read_csv(file_path)
-    expected_drag = _read_csv_if_exists(expected_drag_csv)
-    expected_recirc = _read_csv_if_exists(expected_recirc_csv)
+    df = df[df["re"] <= _BASEFLOW_RE_MAX]
+    expected_drag = _literature("drag_x")
+    expected_recirc = _literature("recirculation_length")
 
     fig, (ax_top, ax_bot) = plt.subplots(
         2, 1, sharex=True, figsize=(_GR * 3, 3), constrained_layout=True
@@ -68,10 +76,10 @@ def _plot_baseflow_data(
         label="computed",
     )
 
-    if expected_drag is not None:
+    if not expected_drag.empty:
         ax_top.plot(
             expected_drag["re"],
-            expected_drag["drag_x"],
+            expected_drag["value"],
             color="0.7",
             alpha=0.7,
             linewidth=0.0,
@@ -96,10 +104,10 @@ def _plot_baseflow_data(
         label="computed",
     )
 
-    if expected_recirc is not None:
+    if not expected_recirc.empty:
         ax_bot.plot(
             expected_recirc["re"],
-            expected_recirc["recirculation_length"],
+            expected_recirc["value"],
             color="0.7",
             alpha=0.7,
             linewidth=0.0,
@@ -123,12 +131,12 @@ def _plot_baseflow_data(
     plt.close(fig)
 
 
-def _plot_unstable_eig(
-    file_path: Path, ext: Literal["pdf", "png"] = "png", expected: Path | None = None
-) -> None:
-    """Plot most unstable eigenvalue as a function of Re."""
+def _plot_unstable_eig(file_path: Path, ext: Literal["pdf", "png"] = "png") -> None:
+    """Plot the leading eigenvalue against Re, with the literature critical points (zero growth, St_c)."""
     df = pd.read_csv(file_path)
-    expected_df = _read_csv_if_exists(expected)
+    re_c = _literature("re_c").set_index("source")["value"]
+    st_c = _literature("st_c").set_index("source")["value"]
+    sources = re_c.index.intersection(st_c.index)
 
     fig, (ax_top, ax_bot) = plt.subplots(
         2, 1, sharex=True, figsize=(_GR * 3, 3), constrained_layout=True
@@ -159,10 +167,10 @@ def _plot_unstable_eig(
     ax_bot.set_ylabel(r"$\mathrm{St} = \Im(\lambda)/(2\pi)$ (-)")
     style_axis(ax_bot)
 
-    if expected_df is not None:
+    if not sources.empty:
         ax_top.plot(
-            expected_df["re"],
-            expected_df["growth"],
+            re_c[sources],
+            [0.0] * len(sources),
             color="0.7",
             alpha=0.7,
             linewidth=0.0,
@@ -173,8 +181,8 @@ def _plot_unstable_eig(
             label="reference",
         )
         ax_bot.plot(
-            expected_df["re"],
-            expected_df["strouhal"],
+            re_c[sources],
+            st_c[sources],
             color="0.7",
             alpha=0.7,
             linewidth=0.0,
@@ -197,52 +205,24 @@ def _plot_unstable_eig(
 
 
 def _plot_spectra(
-    file_paths: Sequence[Path], ext: Literal["pdf", "png"] = "png"
+    spectra: dict[float, Path], ext: Literal["pdf", "png"] = "png"
 ) -> None:
-    """Plot spectra."""
-    df1, df2, df3, df4 = (pd.read_csv(path) for path in file_paths)
-
+    """Plot the physical eigenvalues (spurious lambda = 1 modes removed) of several Reynolds numbers."""
     fig, ax = plt.subplots(1, 1, figsize=(3 * _GR, 3), constrained_layout=True)
 
-    ax.scatter(
-        df1["re"],
-        df1["im"],
-        marker="o",
-        s=45,
-        color="k",
-        alpha=0.7,
-        label="Re = 40",
-    )
-    ax.scatter(
-        df2["re"],
-        df2["im"],
-        s=45,
-        marker="s",
-        color="0.75",
-        facecolor="0.7",
-        alpha=0.6,
-        label="Re = 47",
-    )
-    ax.scatter(
-        df3["re"],
-        df3["im"],
-        s=45,
-        marker="D",
-        color="0.4",
-        facecolor="0.4",
-        alpha=0.6,
-        label="Re = 50",
-    )
-    ax.scatter(
-        df4["re"],
-        df4["im"],
-        s=45,
-        marker="^",
-        color="0.125",
-        facecolor="0.125",
-        alpha=0.6,
-        label="Re = 60",
-    )
+    for (re, path), (marker, color) in zip(spectra.items(), _SPECTRA_MARKERS):
+        df = pd.read_csv(path)
+        df = df[~df["spurious"]]
+        ax.scatter(
+            df["real"],
+            df["imag"],
+            marker=marker,
+            s=45,
+            color=color,
+            facecolor=color,
+            alpha=0.6,
+            label=f"Re = {re:g}",
+        )
 
     ax.axvline(0, color="k", linestyle="--", linewidth=0.8)
     ax.axhline(0, color="k", linestyle="-", linewidth=0.8)
@@ -315,47 +295,46 @@ def _plot_receptivity(
     plt.close(fig)
 
 
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--cases", type=Path, default=_CASES_DIR)
+    parser.add_argument("--sweep-mesh", default="geometry")
+    parser.add_argument("--field-mesh", default="geometry_fine")
+    parser.add_argument("--field-re", type=float, default=60.0)
+    parser.add_argument(
+        "--spectra-re", type=float, nargs="+", default=[40.0, 47.0, 50.0, 60.0]
+    )
+    return parser
+
+
 def main() -> None:
     """Generate the validation figures and print the Table 4.1 mesh summary."""
+    args = _parser().parse_args()
     _OUTPUT_DIR.mkdir(exist_ok=True, parents=True)
+    sweep_dir = args.cases / args.sweep_mesh
+    field_dir = args.cases / args.field_mesh / f"re{args.field_re:g}"
 
-    mesher_cfg = load_cylinder_flow_config(_CONFIG_DIR / "geometry_fine.toml")
+    mesher_cfg = load_cylinder_flow_config(_CONFIG_DIR / f"{args.field_mesh}.toml")
     mesher = Mesher.from_geometry(Geometry.CYLINDER_FLOW, mesher_cfg)
     spaces = define_spaces(mesher.mesh)
 
-    baseflow = load_function(_CASE_DIR / "baseflow", spaces)
-    direct_mode = load_function(_CASE_DIR / "direct_mode", spaces, name="direct_mode")
+    baseflow = load_function(field_dir / "baseflow", spaces)
+    direct_mode = load_function(field_dir / "direct_mode", spaces, name="direct_mode")
     adjoint_mode = load_function(
-        _CASE_DIR / "adjoint_mode", spaces, name="adjoint_mode"
+        field_dir / "adjoint_mode", spaces, name="adjoint_mode"
     )
-    receptivity = load_function(_CASE_DIR / "receptivity", spaces, name="receptivity")
-
-    plot_mixed_function(
-        baseflow,
-        PlotMode.STATIC,
-        output_path=_OUTPUT_DIR / "baseflow.pdf",
-        domain=((-3, -3), (20, 3)),
-        streamline_density=0,
-        normalize=False,
-    )
-    plot_mixed_function(
-        baseflow,
-        PlotMode.STATIC,
-        output_path=_OUTPUT_DIR / "baseflow.png",
-        domain=((-3, -3), (20, 3)),
-        streamline_density=0,
-        normalize=False,
-    )
+    receptivity = load_function(field_dir / "receptivity", spaces, name="receptivity")
 
     for ext in _EXTENSIONS:
-        _plot_baseflow_data(
-            _CASE_DIR.parent / "recirculation_lengths_reduced.csv",
-            ext=ext,
-            expected_drag_csv=_DATA_DIR / "expected_drag_x.csv",
-            expected_recirc_csv=_DATA_DIR / "expected_recirc_length.csv",
+        plot_mixed_function(
+            baseflow,
+            PlotMode.STATIC,
+            output_path=_OUTPUT_DIR / f"baseflow.{ext}",
+            domain=((-3, -3), (20, 3)),
+            streamline_density=0,
+            normalize=False,
         )
-
-    for ext in _EXTENSIONS:
+        _plot_baseflow_data(sweep_dir / "baseflow_quantities.csv", ext=ext)
         plot_mixed_function(
             direct_mode,
             PlotMode.STATIC,
@@ -364,8 +343,6 @@ def main() -> None:
             streamline_density=0,
             normalize=True,
         )
-
-    for ext in _EXTENSIONS:
         plot_mixed_function(
             adjoint_mode,
             PlotMode.STATIC,
@@ -374,24 +351,11 @@ def main() -> None:
             streamline_density=0,
             normalize=True,
         )
-
-    for ext in _EXTENSIONS:
-        _plot_unstable_eig(
-            _CASE_DIR.parent / "sigma_vs_re.csv",
-            expected=_DATA_DIR / "expected_sigma_vs_re.csv",
+        _plot_unstable_eig(sweep_dir / "leading_eigenvalues.csv", ext=ext)
+        _plot_spectra(
+            {re: sweep_dir / f"re{re:g}" / "eigenvalues.csv" for re in args.spectra_re},
             ext=ext,
         )
-
-    eigs_files = [
-        _CASE_DIR.parent / "eigs_40.csv",
-        _CASE_DIR.parent / "eigs_47.csv",
-        _CASE_DIR.parent / "eigs_50.csv",
-        _CASE_DIR.parent / "eigs_60.csv",
-    ]
-    for ext in _EXTENSIONS:
-        _plot_spectra(eigs_files, ext=ext)
-
-    for ext in _EXTENSIONS:
         _plot_receptivity(
             receptivity,
             output_path=_OUTPUT_DIR / f"receptivity.{ext}",

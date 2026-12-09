@@ -34,7 +34,6 @@ from dolfinx.mesh import MeshTags
 from dolfinx import la
 from mpi4py import MPI
 import numpy as np
-from petsc4py import PETSc
 from dolfinx.io import XDMFFile
 
 from ufl import Identity, FacetNormal, as_vector, sym, grad, dot, ds
@@ -219,7 +218,11 @@ def export_function(
     linear_velocity_ok: bool = False,
     name: str = "baseflow",
 ) -> None:
-    """Export baseflow (u, p) as real numpy arrays + subspace DOF maps, safe across real/complex builds."""
+    """Export a mixed (u, p) function as numpy arrays + subspace DOF maps, safe across real/complex builds.
+
+    Real parts are stored as `u` and `p`. In the complex build, imaginary parts are stored as `u_imag` and `p_imag`, so
+    that complex fields such as eigenmodes survive the round trip.
+    """
     if MPI.COMM_WORLD.size > 1:
         log_global(
             logger,
@@ -230,41 +233,35 @@ def export_function(
     output_folder.mkdir(parents=True, exist_ok=True)
     mesh = function.function_space.mesh
 
-    # Split and (optionally) down-interpolate velocity to P1 if your pipeline assumes linear vectors.
-    u_p2, p = function.split()
+    u_p2, _ = function.split()
+    _, dofs_u = function.function_space.sub(0).collapse()
+    _, dofs_p = function.function_space.sub(1).collapse()
+    mixed = np.asarray(function.x.array)
+
     if u_p2.function_space.ufl_element().degree > 1 and linear_velocity_ok:
         linear_spaces = define_spaces(mesh, type=FunctionSpaceType.SIMPLE)
-        u = dfem.Function(linear_spaces.velocity)
-        u.interpolate(u_p2)
+        u_linear = dfem.Function(linear_spaces.velocity)
+        u_linear.interpolate(u_p2)
         log_global(
             logger,
             logging.WARNING,
             "Interpolated P2 velocity to P1 for export; expect some precision loss.",
         )
+        u_values = np.asarray(u_linear.x.array)
     else:
-        u = u_p2
+        u_values = mixed[dofs_u]
+    p_values = mixed[dofs_p]
 
-    # DOF maps from mixed space to subspaces
-    _, dofs_u = function.function_space.sub(0).collapse()
-    _, dofs_p = function.function_space.sub(1).collapse()
-
-    # Extract real arrays in subspace ordering
-    arr_mixed = np.asarray(function.x.array, dtype=np.float64)
-    u_data = (
-        np.asarray(u.x.array, dtype=np.float64)
-        if u is not u_p2
-        else arr_mixed[dofs_u].copy()
-    )
-    p_data = arr_mixed[dofs_p].copy().astype(np.float64)
-
-    # Persist as NumPy; scalar-type agnostic
-    np.savez(
-        output_folder / f"{name}_npz.npz",
-        u=u_data,
-        p=p_data,
-        dofs_u=dofs_u,
-        dofs_p=dofs_p,
-    )
+    arrays = {
+        "u": u_values.real.astype(np.float64),
+        "p": p_values.real.astype(np.float64),
+        "dofs_u": dofs_u,
+        "dofs_p": dofs_p,
+    }
+    if np.iscomplexobj(mixed):
+        arrays["u_imag"] = u_values.imag.astype(np.float64)
+        arrays["p_imag"] = p_values.imag.astype(np.float64)
+    np.savez(output_folder / f"{name}_npz.npz", **arrays)
 
     with XDMFFile(mesh.comm, str(output_folder / "mesh.xdmf"), "w") as xdmf:
         xdmf.write_mesh(mesh)
@@ -276,7 +273,11 @@ def export_function(
 def load_function(
     input_folder: Path, spaces: FunctionSpaces, *, name: str = "baseflow"
 ) -> dfem.Function:
-    """Load baseflow into a mixed complex space by filling the real part and zeroing imag."""
+    """Load a function written by `export_function` into the mixed space.
+
+    Imaginary parts are restored in the complex build if they were exported, and set to zero otherwise. In the real
+    build, exported imaginary parts are dropped with a warning.
+    """
     if MPI.COMM_WORLD.size > 1:
         log_global(
             logger,
@@ -288,32 +289,26 @@ def load_function(
         raise ValueError(f"Input path {input_folder!r} is not a valid folder.")
 
     function = dfem.Function(spaces.mixed)
-    z = function.x.array
+    values = function.x.array
 
     data = np.load(input_folder / f"{name}_npz.npz", allow_pickle=False)
-    u_data: np.ndarray = data["u"]
-    p_data: np.ndarray = data["p"]
-    dofs_u: np.ndarray = data["dofs_u"]
-    dofs_p: np.ndarray = data["dofs_p"]
+    u_values = data["u"].astype(values.dtype)
+    p_values = data["p"].astype(values.dtype)
+    has_imag = "u_imag" in data.files and "p_imag" in data.files
+    if has_imag and np.iscomplexobj(values):
+        u_values = u_values + 1j * data["u_imag"]
+        p_values = p_values + 1j * data["p_imag"]
+    elif has_imag:
+        log_global(
+            logger,
+            logging.WARNING,
+            "Function '%s' has imaginary parts, which the real build drops.",
+            name,
+        )
 
-    # Write into real part; zero imag if present
-    if np.iscomplexobj(z):
-        zr = z.real
-        zi = z.imag
-        zr[dofs_u] = u_data
-        zr[dofs_p] = p_data
-        zi[dofs_u] = 0.0
-        zi[dofs_p] = 0.0
-        # Ensure PETSc Vec sees updates
-        function.x.petsc_vec.assemblyBegin()
-        function.x.petsc_vec.assemblyEnd()
-    else:
-        z[dofs_u] = u_data
-        z[dofs_p] = p_data
-
-    function.x.petsc_vec.ghostUpdate(
-        addv=PETSc.InsertMode.INSERT, mode=PETSc.ScatterMode.FORWARD
-    )
+    values[data["dofs_u"]] = u_values
+    values[data["dofs_p"]] = p_values
+    function.x.scatter_forward()
     log_global(
         logger, logging.INFO, "Function '%s' loaded from '%s'", name, input_folder
     )

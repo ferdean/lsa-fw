@@ -85,7 +85,7 @@ This matches the slope observed in the numerical convergence plots.
 The benchmark code:
 
 1. **Mesh generation:** Uses `Mesher` to build a triangular mesh for $[0,a] \times [0,b]$ and mark all boundaries with Dirichlet tags.
-2. **Function space:** Creates a scalar $P_2$ Lagrange space..
+2. **Function space:** Creates a scalar Lagrange space of degree $p = 1$ or $2$.
 3. **Boundary conditions:** Applies homogeneous Dirichlet BCs via adapted versions of LSA-FW's `define_velocity_bcs`.
 4. **Matrix assembly:** Uses `VariationalForms.mass` and `VariationalForms.stiffness` to assemble the generalized eigenproblem:
 
@@ -93,13 +93,19 @@ The benchmark code:
    A u_h = \lambda_h M u_h.
    $$
 
-5. **Eigenvalue solver:** Employs `EigenSolver` with SLEPc in generalized Hermitian mode (`GHEP`), computing the smallest $N$ eigenvalues.
-6. **Filtering:** Removes spurious $\lambda \approx 1$ modes introduced by BC treatment.
-7. **Validation:** Compares numerical eigenvalues against the analytical $\lambda_{mn}$.
+5. **Eigenvalue solver:** Employs `EigenSolver` with SLEPc in generalized Hermitian mode (`GHEP`), shift-and-invert around zero, tolerance $10^{-12}$.
+6. **Filtering:** Dirichlet rows hold a unit diagonal in both matrices, which adds spurious eigenvalues $\lambda = 1$. Eigenvectors with more than half of their norm on the Dirichlet DOFs are dropped, as in the Navier-Stokes spectra.
+7. **Validation:** Compares the first $N = 15$ numerical eigenvalues against the analytical $\lambda_{mn}$.
+
+Run from the repository root (either PETSc build):
+
+```bash
+PYTHONPATH=$PWD python3 tests/benchmark/vibrating_membrane.py
+```
 
 ## Numerical results
 
-For $(a,b) = (2.0,4.0)$, $32\times 32$ mesh, $P_2$ elements, and $N=15$:
+For $(a,b) = (2.0,4.0)$, $32\times 32$ mesh, $P_2$ elements, and $N=15$ (values before the convergence study was extended to $P_1$):
 
 | mode            | $\lambda_\text{num}$  | $\lambda_\text{ana}$  | rel. error           |
 | --------------- | --------------------- | --------------------- | -------------------- |
@@ -109,12 +115,8 @@ For $(a,b) = (2.0,4.0)$, $32\times 32$ mesh, $P_2$ elements, and $N=15$:
 | …               | …                     | …                     | …                    |
 | Avg. rel. error | —                     | —                     | $6.06\times 10^{-5}$ |
 
-The small errors confirm correct assembly and solver behavior.
-
 ## Convergence analysis
 
-We repeat the computation for meshes of sizes $(8,8)$, $(16,16)$, $(32,32)$, $(64,64)$, $(96,96)$, computing the average relative error in the first $N$ eigenvalues.
+$P_1$ and $P_2$ elements on $n \times n$ divisions, $n = 8, 16, 32, 64, 128$. The mesh size $h$ is the longest triangle edge, $\sqrt{(a/n)^2 + (b/n)^2}$. For each case the script reports the mean and maximum relative error of the first $N$ eigenvalues and the observed order $\log(e_{k-1}/e_k)/\log(h_{k-1}/h_k)$ of the mean error, which should approach $2p$.
 
-The log–log plot of error vs. $h$ shows a slope $\approx 4$, confirming the theoretical $\mathcal{O}(h^4)$ rate for eigenvalues with $P_2$ elements.
-
-![Convergence plot of vibrating membrane benchmark](vibrating_membrane/vibrating_membrane_convergence.png)
+Outputs: `out/membrane/convergence.csv`, `out/membrane/convergence.tex` and `out/figures/membrane_convergence.{pdf,png}`.

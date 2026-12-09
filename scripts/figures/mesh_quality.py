@@ -1,10 +1,23 @@
-"""Mesh quality metrics for 2D triangular meshes, as reported in Table 4.1."""
+"""Mesh quality metrics for 2D triangular meshes, as reported in Table 4.1.
+
+Print the summary of cylinder meshes from the repository root:
+
+    python3 -m scripts.figures.mesh_quality config_files/2D/cylinder/geometry.toml \\
+        config_files/2D/cylinder/geometry_fine.toml
+"""
+
+import argparse
+from pathlib import Path
 
 import dolfinx.mesh as dmesh
 import numpy as np
 from mpi4py import MPI
 
+from config import load_cylinder_flow_config
+from FEM.spaces import define_spaces
+from Meshing.core import Mesher
 from Meshing.plot import get_mesh_summary
+from Meshing.utils import Geometry
 
 
 def get_triangle_quality(mesh: dmesh.Mesh) -> tuple[float, float]:
@@ -116,3 +129,22 @@ def print_mesh_summary(
     print(f"\t[>] Average quality: {avg_quality:.5f}")
     print(f"\t[>] Minimum cell size h_min: {h_min:.6f}")
     print(f"\t[>] Maximum cell size h_max: {h_max:.6f}")
+
+
+def main() -> None:
+    """Print the Table 4.1 statistics of each given cylinder geometry config."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("geometries", type=Path, nargs="+")
+    for geometry in parser.parse_args().geometries:
+        mesher = Mesher.from_geometry(
+            Geometry.CYLINDER_FLOW, load_cylinder_flow_config(geometry)
+        )
+        spaces = define_spaces(mesher.mesh)
+        print(f"\n{geometry}")
+        print_mesh_summary(
+            mesher.mesh, spaces.velocity_dofs[1], spaces.pressure_dofs[1]
+        )
+
+
+if __name__ == "__main__":
+    main()

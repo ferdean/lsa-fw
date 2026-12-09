@@ -15,7 +15,7 @@ from Solver.baseflow import load_function
 from scripts.figures.mesh_quality import print_mesh_summary
 
 _ROOT: Final[Path] = Path(__file__).parents[2]
-_CASE_DIR: Final[Path] = _ROOT / "cases" / "cylinder" / "reynolds_60.0_plots"
+_CASE_DIR: Final[Path] = _ROOT / "cases" / "cylinder" / "geometry_fine" / "re60"
 _CONFIG_DIR: Final[Path] = _ROOT / "config_files" / "2D" / "cylinder"
 
 

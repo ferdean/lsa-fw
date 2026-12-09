@@ -1,13 +1,20 @@
 """Vibrating membrane benchmark.
 
 Solve the vibrating membrane (Dirichlet eigenvalue problem for the Laplacian on a rectangle) using the finite
-element method, and validate it against the analytical solution.
+element method, and validate it against the analytical solution. The convergence study runs P1 and P2 elements on a
+sequence of meshes and checks the eigenvalue error rate O(h^(2p)).
 
 This script reuses meshing, boundary condition, and solver components from LSA-FW as-is.
 Because LSA-FW is tailored for Navier-Stokes, some helper functions add minimal adaptation (e.g., defining a scalar
-H1 space) to apply the framework to the membrane benchmark.
+H1 space) to apply the framework to the benchmark. Run from the repository root:
+
+    PYTHONPATH=$PWD python3 tests/benchmark/vibrating_membrane.py
+
+Outputs: `out/membrane/convergence.{csv,tex}` and `out/figures/membrane_convergence.{pdf,png}`.
 """
 
+import math
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Final, Sequence, cast
 
@@ -15,6 +22,7 @@ import dolfinx.fem as dfem
 import dolfinx.mesh as dmesh
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 from basix.ufl import element
 from dolfinx.fem.petsc import assemble_matrix
 from ufl import TestFunction, TrialFunction
@@ -26,23 +34,41 @@ from FEM.bcs import (
 )
 from FEM.operators import VariationalForms
 from FEM.spaces import iElementFamily
-from FEM.utils import iPETScMatrix
+from FEM.utils import iComplexPETScVector, iPETScMatrix
 from Meshing.core import Mesher
-from Meshing.plot import plot_mesh
 from Meshing.utils import Shape, iCellType
 from Solver.eigen import EigenSolver, EigensolverConfig, iEpsProblemType
-from Solver.utils import iEpsWhich
+from Solver.utils import PreconditionerType, iSTType
+from scripts.figures.style import style_axis
 
 _A: Final[float] = 2.0
 _B: Final[float] = 4.0
 _NUM_EIG: Final[int] = 15
-_MESH_DIVS: Final[tuple[int, int]] = (32, 32)
+_EXTRA_EIG: Final[int] = 6
+_TOL: Final[float] = 1e-12
+_DIRICHLET_SHARE: Final[float] = 0.5
+_DEGREES: Final[tuple[int, ...]] = (1, 2)
+_DIVISIONS: Final[tuple[int, ...]] = (8, 16, 32, 64, 128)
+_TABLE_CASE: Final[tuple[int, int]] = (2, 32)
 _CONFIG_DIR: Final[Path] = Path(__file__).parent / "vibrating_membrane"
+_OUTPUT_DIR: Final[Path] = Path("out") / "membrane"
+_FIGURE_DIR: Final[Path] = Path("out") / "figures"
 
-plt.rcParams.update({"font.family": "serif", "font.size": 10})
+
+@dataclass(frozen=True)
+class ConvergenceRow:
+    """Eigenvalue errors of one element degree on one mesh."""
+
+    degree: int
+    divisions: int
+    h: float
+    dofs: int
+    mean_relative_error: float
+    max_relative_error: float
+    observed_order: float
 
 
-def get_mesher(nxy: tuple[int, int], *, show_plot: bool = False) -> Mesher:
+def get_mesher(nxy: tuple[int, int]) -> Mesher:
     """Generate a rectangular mesh with LSA-FW Mesher and apply boundary tags."""
     mesher = Mesher(
         shape=Shape.BOX,
@@ -50,24 +76,17 @@ def get_mesher(nxy: tuple[int, int], *, show_plot: bool = False) -> Mesher:
         cell_type=iCellType.TRIANGLE,
         domain=((0.0, 0.0), (_A, _B)),
     )
-    mesh = mesher.generate()
-    tags = load_facet_config(_CONFIG_DIR / "mesh_tags.toml")
-    mesher.mark_boundary_facets(tags)
-    if show_plot:
-        plot_mesh(mesh, tags=mesher.facet_tags)
+    mesher.generate()
+    mesher.mark_boundary_facets(load_facet_config(_CONFIG_DIR / "mesh_tags.toml"))
     return mesher
 
 
-def get_function_space(mesh: dmesh.Mesh) -> dfem.FunctionSpace:
-    """Create the vector function space for the membrane benchmark.
-
-    Wraps the degree-1 Lagrange element definition from LSA-FW FEM. The framework's original spaces target Navier-Stokes
-    variables, so this helper constructs the appropriate space for the membrane.
-    """
+def get_function_space(mesh: dmesh.Mesh, degree: int) -> dfem.FunctionSpace:
+    """Create the scalar Lagrange space of the given degree for the membrane benchmark."""
     basix_el = element(
         family=iElementFamily.LAGRANGE.to_dolfinx(),
         cell=iCellType.TRIANGLE.to_basix(),
-        degree=2,
+        degree=degree,
         shape=(),
     )
     return dfem.functionspace(mesh, basix_el)
@@ -79,25 +98,17 @@ def define_velocity_bcs(
     tags: dmesh.MeshTags,
     configs: Sequence[BoundaryConditionsConfig],
 ) -> list[dfem.DirichletBC]:
-    """Assemble homogeneous Dirichlet velocity BCs on V for the vibrating membrane.
-
-    Uses LSA-FW FEM bcs definitions.
-    """
+    """Assemble homogeneous Dirichlet BCs on V for the vibrating membrane, using the LSA-FW BC configuration."""
     dim = mesh.topology.dim
     bcs: list[dfem.DirichletBC] = []
     for cfg in configs:
-        marker = cfg.marker
-        facets = tags.find(marker)
         if cfg.type == BoundaryConditionType.DIRICHLET_VELOCITY.value:
             fn = dfem.Function(V)
-            interp = (
+            fn.interpolate(
                 cfg.value if callable(cfg.value) else _wrap_constant_vector(cfg.value)
             )
-            fn.interpolate(interp)
-
-            dofs = dfem.locate_dofs_topological(V, dim - 1, facets)
+            dofs = dfem.locate_dofs_topological(V, dim - 1, tags.find(cfg.marker))
             bcs.append(dfem.dirichletbc(fn, dofs))
-
     return bcs
 
 
@@ -105,166 +116,175 @@ def assemble_eigensystem(
     V: dfem.FunctionSpace,
     bcs: list[dfem.DirichletBC],
 ) -> tuple[iPETScMatrix, iPETScMatrix]:
-    """Assemble the mass and stiffness matrices for the membrane eigenproblem.
+    """Assemble the mass and stiffness matrices with VariationalForms.mass and VariationalForms.stiffness.
 
-    Leverages VariationalForms.mass and VariationalForms.stiffness from LSA-FW FEM.
-    Mocks the original LSA-FW FEM assembly process, which is designed for Navier-Stokes problems.
-    Dirichlet BCs are applied to enforce zero displacements on the boundary.
+    Dirichlet rows and columns are replaced by a unit diagonal in both matrices, as in the Navier-Stokes assembly, which
+    adds spurious eigenvalues lambda = 1.
     """
     u = TrialFunction(V)
     v = TestFunction(V)
 
     def _assemble(form):
-        mat = assemble_matrix(dfem.form(form), bcs=bcs)
-        return iPETScMatrix(mat)
+        mat = iPETScMatrix(assemble_matrix(dfem.form(form), bcs=bcs))
+        mat.assemble()
+        return mat
 
-    M = _assemble(VariationalForms.mass(u, v))
-    A = _assemble(VariationalForms.stiffness(u, v))
-
-    M.assemble()
-    A.assemble()
-
-    return M, A
+    return _assemble(VariationalForms.mass(u, v)), _assemble(
+        VariationalForms.stiffness(u, v)
+    )
 
 
 def get_analytic_eigenvalues(num: int, a: float = _A, b: float = _B) -> list[float]:
-    """Compute the first num analytic eigenvalues for a rectangular membrane.
-
-    Computes lambda_mn = pi^2*(m^2/a^2 + n^2/b^2) for m,n >= 1. Refer to the documentation for further details.
-    """
-    vals: list[float] = []
+    """Return the first num eigenvalues lambda_mn = pi^2 (m^2/a^2 + n^2/b^2), m, n >= 1, in ascending order."""
     limit = int(np.ceil(np.sqrt(num) * 1.5))
-    for m in range(1, limit + 1):
-        for n in range(1, limit + 1):
-            vals.append((np.pi**2) * (m**2 / a**2 + n**2 / b**2))
-    vals.sort()
+    vals = sorted(
+        np.pi**2 * (m**2 / a**2 + n**2 / b**2)
+        for m in range(1, limit + 1)
+        for n in range(1, limit + 1)
+    )
     return vals[:num]
 
 
-def _run_case(nxy: tuple[int, int]) -> tuple[list[float], list[float]]:
+def _values(vec: iComplexPETScVector) -> np.ndarray:
+    values = vec.real.as_array()
+    return values if vec.imag is None else values + 1j * vec.imag.as_array()
+
+
+def _dirichlet_share(vec: iComplexPETScVector, dirichlet: np.ndarray) -> float:
+    weights = np.abs(_values(vec)) ** 2
+    return float(weights[dirichlet].sum() / weights.sum())
+
+
+def solve_membrane(nxy: tuple[int, int], degree: int) -> tuple[list[float], int]:
+    """Return the lowest physical eigenvalues and the number of DOFs on one mesh.
+
+    Shift-invert around zero; the spurious eigenvalues lambda = 1 of the Dirichlet rows are dropped by the share of
+    their eigenvector on the Dirichlet DOFs.
+    """
     mesher = get_mesher(nxy)
-    V = get_function_space(mesher.mesh)
-    bc_configs = load_bc_config(_CONFIG_DIR / "bcs.toml")
-
-    # mesher.facet_tags is Optional in the Mesher API; we mark and require it for this benchmark.
-    assert (
-        mesher.facet_tags is not None
-    ), "Facet tags must be defined (mark_boundary_facets must have run)."
-    tags: dmesh.MeshTags = cast(dmesh.MeshTags, mesher.facet_tags)
-
-    bcs = define_velocity_bcs(mesher.mesh, V, tags, bc_configs)
-
+    V = get_function_space(mesher.mesh, degree)
+    tags = cast(dmesh.MeshTags, mesher.facet_tags)
+    bcs = define_velocity_bcs(
+        mesher.mesh, V, tags, load_bc_config(_CONFIG_DIR / "bcs.toml")
+    )
     M, A = assemble_eigensystem(V, bcs)
+    dirichlet = np.unique(np.concatenate([bc.dof_indices()[0] for bc in bcs]))
 
     cfg = EigensolverConfig(
         problem_type=iEpsProblemType.GHEP,
-        num_eig=_NUM_EIG + 4,  # Extra to filter out spurious modes
-        atol=1e-8,
+        num_eig=_NUM_EIG + _EXTRA_EIG,
+        atol=_TOL,
         max_it=1000,
     )
     solver = EigenSolver(A, M, cfg)
-    solver.solver.set_which_eigenpairs(iEpsWhich.SMALLEST_REAL)
-    numerical = solver.solve()
-
-    # Note: we are seeing spurious lambda \approx 1 modes because applying homogeneous Dirichlet BCs replaces
-    # boundary‐dof rows/cols with identity, which analytically gives 1·x = lambda·1·x -> lambda=1 for each pinned dof.
-    # These are not physical membrane modes and are thus dropped
-
-    filtered = [(ev, vec) for ev, vec in numerical if abs(ev.real - 1.0) > cfg.atol]
-
-    numerical_vals = np.array(
-        [float(ev.real) for ev, _ in filtered][:_NUM_EIG]
-    ).tolist()
-    analytic_vals = get_analytic_eigenvalues(_NUM_EIG)
-
-    return numerical_vals, analytic_vals
-
-
-def run_default() -> None:
-    """Execute the FEM benchmark and compare numerical vs analytic eigenvalues."""
-
-    numerical, analytic = _run_case(_MESH_DIVS)
-
-    print("\nBenchmark - Vibrating membrane:\n")
-    print(f"\t2D domain: [0.0, {_A}] x [0.0, {_B}], mesh divisions: {_MESH_DIVS}")
-    print(f"\tNumber of eigenvalues computed: {_NUM_EIG}")
-    print(f"\tAnalytical eigenvalues: lambda_mn = pi^2*(m^2/{_A}^2 + n^2/{_B}^2)\n")
-
-    print(f"\t{'mode':>4}   {'lambda_num':>12}   {'lambda_ana':>12}   {'rel_err':>10}")
-    for i, (num_val, ana_val) in enumerate(zip(numerical, analytic), start=1):
-        rel_err = abs(num_val - ana_val) / ana_val
-        print(f"\t{i:4d}   {num_val:12.6e}   {ana_val:12.6e}   {rel_err:10.2e}")
-    print(
-        "\n\t[!] Average relative error:"
-        f" {np.mean([abs(num_val - ana_val) / ana_val for num_val, ana_val in zip(numerical, analytic)]):.2e}\n"
+    solver.solver.set_st_type(iSTType.SINVERT)
+    solver.solver.set_target(0.0)
+    solver.solver.set_st_pc_type(PreconditionerType.LU)
+    physical = sorted(
+        float(complex(ev).real)
+        for ev, vec in solver.solve()
+        if _dirichlet_share(vec, dirichlet) < _DIRICHLET_SHARE
     )
-
-
-def run_convergence_analysis(resolutions: list[tuple[int, int]] | None = None) -> None:
-    """Run the vibrating membrane benchmark across mesh resolutions and plot convergence.
-
-    This routine validates the correctness of the FEM implementation (mesh, space, assembly, solver) by checking how
-    the numerical eigenvalue converges to the known analytical solution as the mesh is refined.
-
-    The expected convergence rate for quadratic (P2) elements solving the Laplacian eigenvalue problem is 4 (i.e., the
-    error decreases as h^4). Any deviation from this indicates issues in the implementation (e.g., incorrect assembly,
-    boundary condition mishandling, or solver configuration).
-    """
-    resolutions = resolutions or [(8, 8), (16, 16), (32, 32), (64, 64), (96, 96)]
-
-    hs: list[float] = []
-    rel_errors: list[float] = []
-
-    print("\nBenchmark - Vibrating membrane (convergence analysis):\n")
-    print("\tQuadratic elements (P2, Lagrange)")
-    print(f"\tAnalytical eigenvalues: lambda_mn = pi^2*(m^2/{_A}^2 + n^2/{_B}^2)\n")
-
-    for nxy in resolutions:
-        print(f"\t[>] Running mesh {nxy}...")
-
-        numerical, analytic = _run_case(nxy)
-        rel_err = float(
-            np.mean(
-                [
-                    abs(num_val - ana_val) / ana_val
-                    for num_val, ana_val in zip(numerical, analytic)
-                ]
-            )
+    if len(physical) < _NUM_EIG:
+        raise RuntimeError(
+            f"Only {len(physical)} physical eigenvalues converged on {nxy}, P{degree}."
         )
-        print(f"\t        rel_err = {rel_err:.2e}")
+    return physical[:_NUM_EIG], V.dofmap.index_map.size_global
 
-        hs.append(1 / max(nxy))
-        rel_errors.append(rel_err)
 
-    hs_arr = np.array(hs, dtype=float)
-    rel_errors_arr = np.array(rel_errors, dtype=float)
+def relative_errors(numerical: Sequence[float]) -> np.ndarray:
+    """Relative errors of the numerical eigenvalues against the analytical ones, mode by mode."""
+    analytic = np.array(get_analytic_eigenvalues(len(numerical)))
+    return np.abs(np.array(numerical) - analytic) / analytic
 
-    # Generate reference line: e_ref = C * h^4
-    h_ref = np.array([hs_arr[0], hs_arr[-1]], dtype=float)
-    e_ref = rel_errors_arr[-2] * (h_ref / hs_arr[-2]) ** 4
 
-    plt.figure(figsize=(6, 4))
-    plt.loglog(hs_arr, rel_errors_arr, marker="o", linestyle="-", color="k")
-    plt.loglog(h_ref, e_ref, linestyle="--", color="r", label="$h^4$")
+def convergence_study(
+    degrees: Sequence[int] = _DEGREES, divisions: Sequence[int] = _DIVISIONS
+) -> list[ConvergenceRow]:
+    """Mean and maximum relative error of the first eigenvalues per degree and mesh, with the observed order."""
+    rows: list[ConvergenceRow] = []
+    for degree in degrees:
+        previous: ConvergenceRow | None = None
+        for n in divisions:
+            numerical, dofs = solve_membrane((n, n), degree)
+            errors = relative_errors(numerical)
+            h = math.hypot(_A / n, _B / n)
+            mean = float(errors.mean())
+            order = (
+                math.log(previous.mean_relative_error / mean) / math.log(previous.h / h)
+                if previous is not None
+                else math.nan
+            )
+            row = ConvergenceRow(degree, n, h, dofs, mean, float(errors.max()), order)
+            print(row, flush=True)
+            rows.append(row)
+            previous = row
+    return rows
 
-    plt.xlabel(r"Mesh size (-)")
-    plt.ylabel(r"Relative error (-)")
-    plt.grid(True, which="both", ls="--")
-    plt.tick_params(axis="both", which="both", direction="in", top=True, right=True)
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig(
-        Path(__file__).parent
-        / "vibrating_membrane"
-        / "vibrating_membrane_convergence.png",
-        dpi=300,
+
+def _latex(df: pd.DataFrame) -> str:
+    lines = [
+        r"\begin{tabular}{rrrrrrr}",
+        r"\toprule",
+        r"$p$ & $n$ & $h$ & DOFs & mean rel. error & max rel. error & order \\",
+        r"\midrule",
+    ]
+    for row in df.itertuples(index=False):
+        order = "--" if math.isnan(row.observed_order) else f"{row.observed_order:.2f}"
+        lines.append(
+            f"{row.degree} & {row.divisions} & {row.h:.4f} & {row.dofs} & "
+            f"{row.mean_relative_error:.2e} & {row.max_relative_error:.2e} & {order} \\\\"
+        )
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    return "\n".join(lines) + "\n"
+
+
+def _plot(df: pd.DataFrame) -> None:
+    fig, ax = plt.subplots(
+        figsize=(3 * (1 + math.sqrt(5)) / 2, 3), constrained_layout=True
     )
+    for degree, marker in zip(sorted(df["degree"].unique()), ("o", "s")):
+        rows = df[df["degree"] == degree]
+        h = rows["h"].to_numpy()
+        err = rows["mean_relative_error"].to_numpy()
+        ax.loglog(h, err, marker=marker, color="k", lw=1.2, ms=4, label=f"P{degree}")
+        ref = err[-1] * (h / h[-1]) ** (2 * degree)
+        ax.loglog(h, ref, ls="--", color="0.5", lw=0.8, label=rf"$h^{{{2 * degree}}}$")
+    ax.set_xlabel(r"$h$ (-)")
+    ax.set_ylabel(r"mean relative error (-)")
+    style_axis(ax)
+    ax.legend(frameon=False, fontsize=8)
+    _FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+    for ext in ("pdf", "png"):
+        fig.savefig(
+            _FIGURE_DIR / f"membrane_convergence.{ext}", bbox_inches="tight", dpi=330
+        )
+    plt.close(fig)
 
+
+def _print_modes(degree: int, n: int) -> None:
+    numerical, _ = solve_membrane((n, n), degree)
+    analytic = get_analytic_eigenvalues(_NUM_EIG)
+    print(f"\nP{degree}, {n} x {n} divisions on [0, {_A}] x [0, {_B}]")
+    print(f"{'mode':>4}   {'lambda_num':>12}   {'lambda_ana':>12}   {'rel_err':>10}")
+    for i, (num, ana, err) in enumerate(
+        zip(numerical, analytic, relative_errors(numerical)), start=1
+    ):
+        print(f"{i:4d}   {num:12.6e}   {ana:12.6e}   {err:10.2e}")
+
+
+def main() -> None:
+    """Print the mode table of the default case, run the convergence study and write table and figure."""
+    _print_modes(*_TABLE_CASE)
+    df = pd.DataFrame([asdict(row) for row in convergence_study()])
+    _OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    df.to_csv(_OUTPUT_DIR / "convergence.csv", index=False)
+    (_OUTPUT_DIR / "convergence.tex").write_text(_latex(df), encoding="utf-8")
+    _plot(df)
     print(
-        "\n\tConvergence plot saved as 'vibrating_membrane/vibrating_membrane_convergence.png'."
+        f"\nWrote {_OUTPUT_DIR / 'convergence.csv'} and {_FIGURE_DIR / 'membrane_convergence.pdf'}"
     )
 
 
 if __name__ == "__main__":
-    run_default()
-    run_convergence_analysis([(8, 8), (16, 16), (32, 32), (64, 64), (96, 96)])
+    main()
