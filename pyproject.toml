@@ -1,0 +1,39 @@
+[project]
+name = "lsa-fw"
+version = "0.1.0"
+description = "Global linear stability analysis of incompressible flows with FEniCSx, PETSc and SLEPc"
+readme = "README.md"
+requires-python = "==3.12.*"
+# DOLFINx, PETSc, SLEPc and MPI with their Python bindings come from the base image, not from PyPI.
+dependencies = [
+    "matplotlib==3.10.6",
+    "meshio==5.3.5",
+    "numpy==2.0.2",
+    "pandas==2.3.2",
+    "psutil==7.0.0",
+    "pyvista==0.46.3",
+    "rich==14.1.0",
+    "scipy==1.16.1",
+]
+
+[dependency-groups]
+dev = [
+    "black==25.1.0",
+    "flake8==7.3.0",
+    "isort==6.0.1",
+    "jupyterlab==4.4.6",
+    "mypy==1.17.1",
+    "pytest==8.4.1",
+]
+
+[tool.uv]
+package = false
+required-version = ">=0.13.13"
+environments = ["sys_platform == 'linux'"]
+# Same versions as the base image, whose FFCx JIT compiles forms through cffi and setuptools.
+constraint-dependencies = [
+    "cffi==1.17.1",
+    "packaging==24.1",
+    "pycparser==2.22",
+    "setuptools==75.1.0",
+]

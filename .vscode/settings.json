@@ -1,5 +1,5 @@
 {
-  "python.defaultInterpreterPath": "/dolfinx-env/bin/python",
+  "python.defaultInterpreterPath": "/opt/lsa-fw-env/bin/python",
   "editor.formatOnSave": true,
   "python.formatting.provider": "black",
   "python.formatting.blackArgs": [

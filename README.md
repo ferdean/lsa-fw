@@ -70,6 +70,7 @@ See [doc/ref](doc/ref/) for a collection of reference papers, technical notes, a
 LSA-FW is fully containerized, with all dependencies (FEniCSx, PETSc/SLEPc, GMSH, etc.) pre-configured.
 VS Code DevContainer support allows for seamless setup: simply open the folder in VS Code and select 'Reopen in Container' for a ready-to-use environment.
 
+The Python layer on top of the FEniCSx image is managed with [uv](https://docs.astral.sh/uv/): dependencies are declared in `pyproject.toml` and pinned in `uv.lock`.
 For system and Docker architecture details, see [arch/docker.md](./doc/arch/docker.md).
 
 ### Build Verification

@@ -56,8 +56,36 @@ The image is built from the root `Dockerfile` on top of `dolfinx/dolfinx:v0.9.0`
 - DOLFINx 0.9.0 with PETSc and SLEPc 3.22, in real and complex builds
 - `GMSH` (for mesh generation)
 - `PyVista` (for visualization)
-- The Python packages pinned in `requirements.txt`
+- The Python packages declared in `pyproject.toml` and pinned in `uv.lock`, installed with [uv](https://docs.astral.sh/uv/)
 - Preconfigured Python interpreter in `.vscode/settings.json`
+
+## Python Environments
+
+The image holds two Python environments on the same interpreter (Python 3.12):
+
+| Environment | Managed by | Contents |
+|---|---|---|
+| `/dolfinx-env` | the base image | DOLFINx, Basix, UFL, FFCx, `mpi4py`, `petsc4py`, `slepc4py`, NumPy 2.0.2 |
+| `/opt/lsa-fw-env` | uv | everything in `uv.lock` (dependencies and the `dev` group) |
+
+`/opt/lsa-fw-env` is the active environment (`VIRTUAL_ENV`, first on `PATH`, and `UV_PROJECT_ENVIRONMENT`).
+A `.pth` file appends `/dolfinx-env/lib/python3.12/site-packages` to its search path, so the FEniCSx stack is importable while uv never sees or changes it.
+The DOLFINx module itself is selected by `PYTHONPATH`, which the mode scripts below switch.
+The FEniCSx stack is not declared in `pyproject.toml`: DOLFINx is not on PyPI, and PETSc, SLEPc and their bindings are only published there as source distributions.
+NumPy is pinned to the version the image built `petsc4py` against.
+
+Common commands, from the repository root inside the container:
+
+```bash
+uv run pytest tests              # sync the environment if needed, then run
+uv add <package>==<version>      # add a runtime dependency, update uv.lock and sync
+uv add --dev <package>==<version>
+uv lock --upgrade-package <package>
+uv sync --locked                 # reinstall exactly what uv.lock lists
+```
+
+`python ...` and `python -m ...` work as before, since `/opt/lsa-fw-env/bin` is first on `PATH`.
+Rebuild the container after changing `pyproject.toml` or `uv.lock` if the change should persist in the image.
 
 The container starts in complex mode. To switch the current shell to real mode, or back, run
 
@@ -87,7 +115,7 @@ bash -c "source /usr/local/bin/dolfinx-real-mode && python -m pytest tests"
 ## Tips and Troubleshooting
 
 - As the project becomes larger, consider increasing Docker memory in Docker Desktop settings.
-- To install extra Python packages, add them with a pinned version to `requirements.txt` and rebuild the container.
+- To install extra Python packages, use `uv add` (see above), commit `pyproject.toml` and `uv.lock`, and rebuild the container.
 
 ## Manual Setup (Optional)
 
