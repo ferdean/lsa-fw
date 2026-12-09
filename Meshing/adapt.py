@@ -16,7 +16,7 @@ import gmsh
 import meshio
 from mpi4py import MPI
 import numpy as np
-from ufl import dx, TestFunction, TrialFunction
+from ufl import dx, inner, TestFunction, TrialFunction
 
 from FEM.utils import iElementFamily
 from lib.loggingutils import log_global, capture_and_log
@@ -70,17 +70,13 @@ def _project_velocity_magnitude(
     velocity_norm = dfem.Function(V)
     u, v = TrialFunction(V), TestFunction(V)
 
-    norm_form = dfem.form(
-        (
-            velocity[0] ** 2
-            + velocity[1] ** 2
-            + (velocity[2] ** 2 if mesh.geometry.dim == 3 else 0.0)
-        )
-        ** 0.5
-        * v
-        * dx
-    )
-    lump = dfem.form(u * v * dx)
+    magnitude = (
+        velocity[0] ** 2
+        + velocity[1] ** 2
+        + (velocity[2] ** 2 if mesh.geometry.dim == 3 else 0.0)
+    ) ** 0.5
+    norm_form = dfem.form(inner(magnitude, v) * dx)
+    lump = dfem.form(inner(u, v) * dx)
     problem = LinearProblem(lump, norm_form, u=velocity_norm)
     velocity_norm.x.array[:] = problem.solve().x.array[:]
     return velocity_norm
@@ -90,7 +86,7 @@ def _scale_and_clamp_velocity(
     velocity_norm: dfem.Function, min_size: float, max_size: float
 ) -> None:
     """Normalize the size field to lie within [min_size, max_size]."""
-    vals = velocity_norm.x.array
+    vals = velocity_norm.x.array.real
     umax = vals.max() if vals.size else 1.0
     scaled = min_size + (vals / umax) * (max_size - min_size)
     velocity_norm.x.array[:] = np.clip(scaled, min_size, max_size)
@@ -105,6 +101,7 @@ def _write_background_field(
     gdim: int,
 ) -> None:
     """Write a Gmsh POS background mesh size file."""
+    sizes = velocity_norm.x.array.real
     with pos_path.open("w") as f:
         f.write('View "background" {\n')
         for verts in cell_vertices:
@@ -113,13 +110,13 @@ def _write_background_field(
                 x1, y1 = coords[i]
                 x2, y2 = coords[j]
                 x3, y3 = coords[k]
-                s1, s2, s3 = velocity_norm.x.array[[i, j, k]]
+                s1, s2, s3 = sizes[[i, j, k]]
                 f.write(
                     f"ST({x1},{y1},0, {x2},{y2},0, {x3},{y3},0)"
                     f"{{{s1}, {s2}, {s3}}};\n"
                 )
             else:
-                p, s = coords, velocity_norm.x.array
+                p, s = coords, sizes
                 faces = [
                     (verts[0], verts[1], verts[2]),
                     (verts[0], verts[1], verts[3]),
