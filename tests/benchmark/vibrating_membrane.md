@@ -94,7 +94,7 @@ The benchmark code:
    $$
 
 5. **Eigenvalue solver:** Employs `EigenSolver` with SLEPc in generalized Hermitian mode (`GHEP`), shift-and-invert around zero, tolerance $10^{-12}$.
-6. **Filtering:** Dirichlet rows hold a unit diagonal in both matrices, which adds spurious eigenvalues $\lambda = 1$. Eigenvectors with more than half of their norm on the Dirichlet DOFs are dropped, as in the Navier-Stokes spectra.
+6. **Dirichlet rows:** Constrained rows and columns hold a unit diagonal in $A$ and a zero diagonal in $M$, so the constrained DOFs have infinite eigenvalues, which shift-and-invert around zero does not return. The Navier-Stokes assembly keeps a unit diagonal in both matrices, which gives $\lambda = 1$ instead. Here that value would lie closer to the target than the first physical eigenvalue, and its many copies would take the place of the physical modes.
 7. **Validation:** Compares the first $N = 15$ numerical eigenvalues against the analytical $\lambda_{mn}$.
 
 Run from the repository root (either PETSc build):
@@ -105,7 +105,7 @@ PYTHONPATH=$PWD python3 tests/benchmark/vibrating_membrane.py
 
 ## Numerical results
 
-For $(a,b) = (2.0,4.0)$, $32\times 32$ mesh, $P_2$ elements, and $N=15$ (values before the convergence study was extended to $P_1$):
+For $(a,b) = (2.0,4.0)$, $32\times 32$ mesh, $P_2$ elements, and $N=15$:
 
 | mode            | $\lambda_\text{num}$  | $\lambda_\text{ana}$  | rel. error           |
 | --------------- | --------------------- | --------------------- | -------------------- |

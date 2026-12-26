@@ -34,7 +34,7 @@ from fem.bcs import (
 )
 from fem.operators import VariationalForms
 from fem.spaces import iElementFamily
-from fem.utils import iComplexPETScVector, iPETScMatrix
+from fem.utils import iPETScMatrix
 from meshing.core import Mesher
 from meshing.utils import Shape, iCellType
 from solver.eigen import EigenSolver, EigensolverConfig, iEpsProblemType
@@ -46,7 +46,6 @@ _B: Final[float] = 4.0
 _NUM_EIG: Final[int] = 15
 _EXTRA_EIG: Final[int] = 6
 _TOL: Final[float] = 1e-12
-_DIRICHLET_SHARE: Final[float] = 0.5
 _DEGREES: Final[tuple[int, ...]] = (1, 2)
 _DIVISIONS: Final[tuple[int, ...]] = (8, 16, 32, 64, 128)
 _TABLE_CASE: Final[tuple[int, int]] = (2, 32)
@@ -118,19 +117,20 @@ def assemble_eigensystem(
 ) -> tuple[iPETScMatrix, iPETScMatrix]:
     """Assemble the mass and stiffness matrices with VariationalForms.mass and VariationalForms.stiffness.
 
-    Dirichlet rows and columns are replaced by a unit diagonal in both matrices, as in the Navier-Stokes assembly, which
-    adds spurious eigenvalues lambda = 1.
+    Dirichlet rows and columns are replaced by a unit diagonal in the stiffness matrix and a zero diagonal in the mass
+    matrix, so the constrained DOFs map to infinite eigenvalues, which shift-invert around zero never returns.
     """
     u = TrialFunction(V)
     v = TestFunction(V)
 
-    def _assemble(form):
-        mat = iPETScMatrix(assemble_matrix(dfem.form(form), bcs=bcs))
+    def _assemble(form, diagonal: float) -> iPETScMatrix:
+        mat = iPETScMatrix(assemble_matrix(dfem.form(form), bcs=bcs, diagonal=diagonal))
         mat.assemble()
         return mat
 
-    return _assemble(VariationalForms.mass(u, v)), _assemble(
-        VariationalForms.stiffness(u, v)
+    return (
+        _assemble(VariationalForms.mass(u, v), diagonal=0.0),
+        _assemble(VariationalForms.stiffness(u, v), diagonal=1.0),
     )
 
 
@@ -145,22 +145,8 @@ def get_analytic_eigenvalues(num: int, a: float = _A, b: float = _B) -> list[flo
     return vals[:num]
 
 
-def _values(vec: iComplexPETScVector) -> np.ndarray:
-    values = vec.real.as_array()
-    return values if vec.imag is None else values + 1j * vec.imag.as_array()
-
-
-def _dirichlet_share(vec: iComplexPETScVector, dirichlet: np.ndarray) -> float:
-    weights = np.abs(_values(vec)) ** 2
-    return float(weights[dirichlet].sum() / weights.sum())
-
-
 def solve_membrane(nxy: tuple[int, int], degree: int) -> tuple[list[float], int]:
-    """Return the lowest physical eigenvalues and the number of DOFs on one mesh.
-
-    Shift-invert around zero; the spurious eigenvalues lambda = 1 of the Dirichlet rows are dropped by the share of
-    their eigenvector on the Dirichlet DOFs.
-    """
+    """Return the lowest eigenvalues, from shift-invert around zero, and the number of DOFs on one mesh."""
     mesher = get_mesher(nxy)
     V = get_function_space(mesher.mesh, degree)
     tags = cast(dmesh.MeshTags, mesher.facet_tags)
@@ -168,7 +154,6 @@ def solve_membrane(nxy: tuple[int, int], degree: int) -> tuple[list[float], int]
         mesher.mesh, V, tags, load_bc_config(_CONFIG_DIR / "bcs.toml")
     )
     M, A = assemble_eigensystem(V, bcs)
-    dirichlet = np.unique(np.concatenate([bc.dof_indices()[0] for bc in bcs]))
 
     cfg = EigensolverConfig(
         problem_type=iEpsProblemType.GHEP,
@@ -176,20 +161,16 @@ def solve_membrane(nxy: tuple[int, int], degree: int) -> tuple[list[float], int]
         atol=_TOL,
         max_it=1000,
     )
-    solver = EigenSolver(A, M, cfg)
+    solver = EigenSolver(A, M, cfg, check_hermitian=False)
     solver.solver.set_st_type(iSTType.SINVERT)
     solver.solver.set_target(0.0)
     solver.solver.set_st_pc_type(PreconditionerType.LU)
-    physical = sorted(
-        float(complex(ev).real)
-        for ev, vec in solver.solve()
-        if _dirichlet_share(vec, dirichlet) < _DIRICHLET_SHARE
-    )
-    if len(physical) < _NUM_EIG:
+    eigenvalues = sorted(float(complex(ev).real) for ev, _ in solver.solve())
+    if len(eigenvalues) < _NUM_EIG:
         raise RuntimeError(
-            f"Only {len(physical)} physical eigenvalues converged on {nxy}, P{degree}."
+            f"Only {len(eigenvalues)} eigenvalues converged on {nxy}, P{degree}."
         )
-    return physical[:_NUM_EIG], V.dofmap.index_map.size_global
+    return eigenvalues[:_NUM_EIG], V.dofmap.index_map.size_global
 
 
 def relative_errors(numerical: Sequence[float]) -> np.ndarray:
