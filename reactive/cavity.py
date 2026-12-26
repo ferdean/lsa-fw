@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import dolfinx.fem as dfem
 import numpy as np
 
-from fem.utils import Scalar
+from fem.utils import Scalar, iComplexPETScVector
 from lib.loggingutils import log_global
 from meshing.core import Mesher
 from meshing.utils import Shape, iCellType
@@ -148,7 +148,7 @@ def field_max(state: dfem.Function, index: int) -> float:
     return float(np.max(np.linalg.norm(values, axis=1))) if values.size else 0.0
 
 
-def leading_eigenvalues(
+def leading_eigenpairs(
     cavity: Cavity,
     state: dfem.Function,
     params: ReactiveParameters,
@@ -156,8 +156,8 @@ def leading_eigenvalues(
     num: int = 6,
     target: float = 0.5,
     atol: float = 1e-10,
-) -> EigenResult:
-    """Shift-invert (MUMPS LU) eigenvalues of L x = sigma M x nearest to the target."""
+) -> list[tuple[complex, iComplexPETScVector]]:
+    """Shift-invert (MUMPS LU) eigenpairs of L x = sigma M x nearest to the target, by decreasing real part."""
     assembler = LinearizedReactiveAssembler(
         state, cavity.spaces, cavity.bcs, params, tags=cavity.mesher.facet_tags
     )
@@ -173,13 +173,24 @@ def leading_eigenvalues(
     solver.solver.set_target(Scalar(target))
     solver.solver.set_st_pc_type(PreconditionerType.LU)
     solver.solver.raw.getST().getKSP().getPC().setFactorSolverType("mumps")
-    pairs = solver.solve()
+    pairs = [(complex(value), vector) for value, vector in solver.solve()]
+    return sorted(pairs, key=lambda pair: -pair[0].real)
 
-    sigma = np.array([complex(value) for value, _ in pairs])
-    sigma = sigma[np.argsort(-sigma.real)]
+
+def leading_eigenvalues(
+    cavity: Cavity,
+    state: dfem.Function,
+    params: ReactiveParameters,
+    *,
+    num: int = 6,
+    target: float = 0.5,
+    atol: float = 1e-10,
+) -> EigenResult:
+    """Eigenvalues of `leading_eigenpairs` with the size of the steady state."""
+    pairs = leading_eigenpairs(cavity, state, params, num=num, target=target, atol=atol)
     return EigenResult(
         params=params,
-        sigma=sigma,
+        sigma=np.array([value for value, _ in pairs]),
         theta_max=field_max(state, TEMPERATURE),
         velocity_max=field_max(state, VELOCITY),
     )
