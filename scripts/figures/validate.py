@@ -208,21 +208,18 @@ def _plot_unstable_eig(file_path: Path, ext: Literal["pdf", "png"] = "png") -> N
 def _plot_spectra(
     spectra: dict[float, Path], ext: Literal["pdf", "png"] = "png"
 ) -> None:
-    """Plot the physical eigenvalues nearest to the shift, the same number for every Reynolds number.
+    """Plot the least stable eigenvalues of several Reynolds numbers, from the campaign stage `spectrum`.
 
-    The solver returns eigenvalues around a shift in the upper half-plane. The operators are real, so their complex
-    conjugates are eigenvalues too and are drawn as well. The spurious lambda = 1 modes are removed.
+    The files hold the eigenvalues with non-negative imaginary part. The operators are real, so the complex conjugates
+    are eigenvalues too and are drawn as well.
     """
-    data = {re: pd.read_csv(path) for re, path in spectra.items()}
-    data = {re: df[~df["spurious"]] for re, df in data.items()}
-    count = min(len(df) for df in data.values())
     fig, ax = plt.subplots(1, 1, figsize=(3 * _GR, 3), constrained_layout=True)
 
-    for (re, df), (marker, color) in zip(data.items(), _SPECTRA_MARKERS):
-        nearest = df.head(count)
+    for (re, path), (marker, color) in zip(spectra.items(), _SPECTRA_MARKERS):
+        df = pd.read_csv(path)
         ax.scatter(
-            pd.concat([nearest["real"], nearest["real"]]),
-            pd.concat([nearest["imag"], -nearest["imag"]]),
+            pd.concat([df["real"], df["real"]]),
+            pd.concat([df["imag"], -df["imag"]]),
             marker=marker,
             s=45,
             color=color,
@@ -252,7 +249,7 @@ def _plot_spectra(
     ax.set_ylabel(r"$\Im(\lambda)$ (-)")
     ax.set_xlabel(r"$\Re(\lambda)$ (-)")
     style_axis(ax)
-    ax.legend(frameon=False, fontsize=8, loc="center left")
+    ax.legend(frameon=False, fontsize=8, loc="upper left")
 
     fig.savefig(
         _OUTPUT_DIR / f"spectra.{ext}",
@@ -371,7 +368,7 @@ def main() -> None:
         )
         _plot_unstable_eig(sweep_dir / "leading_eigenvalues.csv", ext=ext)
         _plot_spectra(
-            {re: sweep_dir / f"re{re:g}" / "eigenvalues.csv" for re in args.spectra_re},
+            {re: sweep_dir / f"re{re:g}" / "spectrum.csv" for re in args.spectra_re},
             ext=ext,
         )
         _plot_receptivity(

@@ -3,7 +3,7 @@
 #
 # Run from the repository root inside the lsa-fw container, serially:
 #     scripts/campaign/run_campaign.sh [stage ...]
-# Stages, in the order of "all": baseflow eigen fields resolvent sensitivity membrane tables figures.
+# Stages, in the order of "all": baseflow eigen spectrum fields resolvent sensitivity membrane tables figures.
 # Finished cases are skipped on a rerun (delete their folder or set FORCE=1 to redo them).
 # Meshes: SWEEP_GEOMETRY for sweeps, FIELD_GEOMETRY for the Re 60 fields (decision 9); both can be overridden.
 # ASSEMBLE_MODE is the build of base flows and assembly: complex (default, as stated in Ch. 3) or real (August workflow).
@@ -23,6 +23,7 @@ TOLCHECK_RE=47
 FIELD_RE=60
 RESOLVENT_RE=40
 SENSITIVITY_RE="40 47 60"
+SPECTRUM_RE="40 47 50 60"
 
 LOG_DIR="$CASES/logs"
 mkdir -p "$LOG_DIR"
@@ -81,6 +82,18 @@ stage_eigen() {
     done
     for re in $FIELD_EIGEN_RE; do
         eigen_case "$FIELD_GEOMETRY" "$re" "$([[ $re == "$FIELD_RE" ]] && echo 1 || echo 0)"
+    done
+}
+
+stage_spectrum() {
+    local dir
+    for re in $SPECTRUM_RE; do
+        dir=$(case_dir "$SWEEP_GEOMETRY" "$re")
+        if [[ "$FORCE" != 1 && -f "$dir/spectrum.csv" ]]; then
+            echo "skip spectrum $(stem "$SWEEP_GEOMETRY") Re $re"
+            continue
+        fi
+        campaign complex spectrum spectrum --geometry "$SWEEP_GEOMETRY" --cases "$CASES" --re "$re"
     done
 }
 
@@ -152,7 +165,7 @@ stage_figures() {
 main() {
     local stages=("$@")
     if [[ ${#stages[@]} -eq 0 || "${stages[0]}" == all ]]; then
-        stages=(baseflow eigen fields resolvent sensitivity membrane tables figures)
+        stages=(baseflow eigen spectrum fields resolvent sensitivity membrane tables figures)
     fi
     rm -rf ~/.cache/fenics
     record_environment

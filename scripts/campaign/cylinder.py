@@ -8,6 +8,7 @@ build; the thesis results are computed with every stage in the complex build.
     baseflow  (any)      L_recirc and F_x on a Reynolds sweep  -> baseflow_quantities.csv
     assemble  (any)      base flow, A and M at one Re          -> re<Re>/baseflow, re<Re>/matrices
     eigen     (complex)  eigenpairs near a target at one Re    -> re<Re>/eigenvalues.csv, leading_eigenvalues.csv
+    spectrum  (complex)  all least stable eigenvalues at one Re -> re<Re>/spectrum.csv
     tolcheck  (complex)  leading eigenvalue at two tolerances  -> re<Re>/tolerance_check.csv
     fields    (complex)  direct and adjoint modes, wavemaker   -> re<Re>/direct_mode, adjoint_mode, receptivity
 
@@ -59,6 +60,12 @@ LOOSE_TOL: Final[float] = 1e-3
 NUM_EIG: Final[int] = 12
 MIN_OMEGA: Final[float] = 0.5
 SPURIOUS_SHARE: Final[float] = 0.5
+SPECTRUM_SHIFTS: Final[tuple[complex, ...]] = (0.0, 0.25j, 0.5j, 0.75j)
+SPECTRUM_NUM_EIG: Final[int] = 20
+SPECTRUM_MIN_GROWTH: Final[float] = -0.06
+SPECTRUM_MAX_GROWTH: Final[float] = 0.06
+SPECTRUM_MAX_OMEGA: Final[float] = 0.85
+SAME_EIGENVALUE: Final[float] = 1e-6
 
 _TARGET_RE: Final[tuple[float, ...]] = tuple(float(re) for re in range(40, 91, 5))
 _TARGETS: Final[tuple[complex, ...]] = (
@@ -97,6 +104,14 @@ class Eigenpair:
     relative_error: float
     dirichlet_share: float
     spurious: bool
+
+
+@dataclass(frozen=True)
+class Disc:
+    """Disc around a shift in which the solver has returned every eigenvalue."""
+
+    centre: complex
+    radius: float
 
 
 def default_target(re: float) -> complex:
@@ -223,6 +238,42 @@ def leading(pairs: list[Eigenpair]) -> Eigenpair:
     return max(candidates, key=_growth)
 
 
+def searched_disc(shift: complex, pairs: list[Eigenpair]) -> Disc:
+    """Disc covered by a shift-invert solve, which returns the eigenvalues nearest to the shift."""
+    return Disc(shift, max(abs(complex(p.real, p.imag) - shift) for p in pairs))
+
+
+def covers_window(discs: list[Disc], num: int = 200) -> bool:
+    """Whether the discs cover the spectrum window, checked on a grid."""
+    growth, omega = np.meshgrid(
+        np.linspace(SPECTRUM_MIN_GROWTH, SPECTRUM_MAX_GROWTH, num),
+        np.linspace(0.0, SPECTRUM_MAX_OMEGA, num),
+    )
+    points = growth + 1j * omega
+    covered = np.zeros(points.shape, dtype=bool)
+    for disc in discs:
+        covered |= np.abs(points - disc.centre) <= disc.radius
+    return bool(covered.all())
+
+
+def merge_window(pairs: list[Eigenpair]) -> list[Eigenpair]:
+    """Physical eigenvalues inside the spectrum window with imag >= 0, each kept once, by decreasing growth rate."""
+    merged: list[Eigenpair] = []
+    for pair in sorted(pairs, key=_growth, reverse=True):
+        inside = (
+            SPECTRUM_MIN_GROWTH <= pair.real <= SPECTRUM_MAX_GROWTH
+            and -SAME_EIGENVALUE <= pair.imag <= SPECTRUM_MAX_OMEGA
+        )
+        known = any(
+            abs(complex(pair.real - other.real, pair.imag - other.imag))
+            < SAME_EIGENVALUE
+            for other in merged
+        )
+        if inside and not pair.spurious and not known:
+            merged.append(pair)
+    return merged
+
+
 def _growth(pair: Eigenpair) -> float:
     return pair.real
 
@@ -306,6 +357,30 @@ def run_eigen(args: argparse.Namespace) -> None:
     print(row, flush=True)
 
 
+def run_spectrum(args: argparse.Namespace) -> None:
+    """Stage `spectrum`: every physical eigenvalue in the spectrum window, from solves at several shifts."""
+    require_build(complex_build=True)
+    case = build_case(args.geometry)
+    folder = case_dir(args.cases, args.geometry, args.re)
+    baseflow = load_function(folder / "baseflow", case.spaces)
+    A, M = assemble_operators(case, baseflow, args.re)
+    pairs: list[Eigenpair] = []
+    discs: list[Disc] = []
+    for shift in SPECTRUM_SHIFTS:
+        found = solve_eigenpairs(A, M, shift, args.tol, args.num_eig)
+        discs.append(searched_disc(shift, found))
+        pairs.extend(found)
+    if not covers_window(discs):
+        raise RuntimeError(
+            f"The window is not fully searched, raise --num-eig: {discs}"
+        )
+    df = pd.DataFrame([asdict(pair) for pair in merge_window(pairs)])
+    df.drop(columns="index").to_csv(folder / "spectrum.csv", index=False)
+    print(
+        f"Re = {args.re:g}\n{df[['real', 'imag']].to_string(index=False)}", flush=True
+    )
+
+
 def run_tolcheck(args: argparse.Namespace) -> None:
     """Stage `tolcheck`: leading eigenvalue with the loose August tolerance and with the campaign tolerance."""
     require_build(complex_build=True)
@@ -365,6 +440,7 @@ def _parser() -> argparse.ArgumentParser:
         ("baseflow", run_baseflow, "real build: L_recirc and F_x on a Re sweep"),
         ("assemble", run_assemble, "real build: base flow, A and M at one Re"),
         ("eigen", run_eigen, "complex build: eigenpairs at one Re"),
+        ("spectrum", run_spectrum, "complex build: least stable eigenvalues at one Re"),
         ("tolcheck", run_tolcheck, "complex build: tolerance check at one Re"),
         ("fields", run_fields, "complex build: modes and wavemaker at one Re"),
     ):
@@ -376,6 +452,10 @@ def _parser() -> argparse.ArgumentParser:
             stage.add_argument("--re", type=float, nargs="+", required=True)
             continue
         stage.add_argument("--re", type=float, required=True)
+        if name == "spectrum":
+            stage.add_argument("--tol", type=float, default=EIGEN_TOL)
+            stage.add_argument("--num-eig", type=int, default=SPECTRUM_NUM_EIG)
+            continue
         if name != "assemble":
             stage.add_argument("--target", type=complex)
             stage.add_argument("--tol", type=float, default=EIGEN_TOL)
