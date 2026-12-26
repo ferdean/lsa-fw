@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from fem.plot import (
     as_real,
+    filled_contours,
     linear_triangulation,
     linearize_mixed_function,
     plot_mixed_function,
@@ -207,15 +208,21 @@ def _plot_unstable_eig(file_path: Path, ext: Literal["pdf", "png"] = "png") -> N
 def _plot_spectra(
     spectra: dict[float, Path], ext: Literal["pdf", "png"] = "png"
 ) -> None:
-    """Plot the physical eigenvalues (spurious lambda = 1 modes removed) of several Reynolds numbers."""
+    """Plot the physical eigenvalues nearest to the shift, the same number for every Reynolds number.
+
+    The solver returns eigenvalues around a shift in the upper half-plane. The operators are real, so their complex
+    conjugates are eigenvalues too and are drawn as well. The spurious lambda = 1 modes are removed.
+    """
+    data = {re: pd.read_csv(path) for re, path in spectra.items()}
+    data = {re: df[~df["spurious"]] for re, df in data.items()}
+    count = min(len(df) for df in data.values())
     fig, ax = plt.subplots(1, 1, figsize=(3 * _GR, 3), constrained_layout=True)
 
-    for (re, path), (marker, color) in zip(spectra.items(), _SPECTRA_MARKERS):
-        df = pd.read_csv(path)
-        df = df[~df["spurious"]]
+    for (re, df), (marker, color) in zip(data.items(), _SPECTRA_MARKERS):
+        nearest = df.head(count)
         ax.scatter(
-            df["real"],
-            df["imag"],
+            pd.concat([nearest["real"], nearest["real"]]),
+            pd.concat([nearest["imag"], -nearest["imag"]]),
             marker=marker,
             s=45,
             color=color,
@@ -227,15 +234,25 @@ def _plot_spectra(
     ax.axvline(0, color="k", linestyle="--", linewidth=0.8)
     ax.axhline(0, color="k", linestyle="-", linewidth=0.8)
 
-    ax.text(0.4, 0.7, "Stable", transform=ax.transAxes, ha="left", va="top", fontsize=8)
-    ax.text(
-        0.65, 0.7, "Unstable", transform=ax.transAxes, ha="left", va="top", fontsize=8
-    )
+    for label, offset, alignment in (
+        ("Stable", -12, "right"),
+        ("Unstable", 12, "left"),
+    ):
+        ax.annotate(
+            label,
+            xy=(0.0, 0.7),
+            xycoords=ax.get_xaxis_transform(),
+            xytext=(offset, 0),
+            textcoords="offset points",
+            ha=alignment,
+            va="top",
+            fontsize=8,
+        )
 
     ax.set_ylabel(r"$\Im(\lambda)$ (-)")
     ax.set_xlabel(r"$\Re(\lambda)$ (-)")
     style_axis(ax)
-    ax.legend(frameon=False, fontsize=8, loc="best")
+    ax.legend(frameon=False, fontsize=8, loc="center left")
 
     fig.savefig(
         _OUTPUT_DIR / f"spectra.{ext}",
@@ -269,7 +286,7 @@ def _plot_receptivity(
 
     fig, ax = plt.subplots(1, 1, figsize=fig_size, constrained_layout=True, sharex=True)
 
-    tpc = ax.tricontourf(tri, receptivity_vals, levels=21, cmap="binary")
+    tpc = filled_contours(ax, tri, receptivity_vals, signed=False)
     ax.set_xlabel(r"$x$ (-)")
     ax.set_ylabel(r"$y$ (-)")
     ax.set_xlim(xmin, xmax)
@@ -332,6 +349,7 @@ def main() -> None:
             output_path=_OUTPUT_DIR / f"baseflow.{ext}",
             domain=((-3, -3), (20, 3)),
             streamline_density=0,
+            signed_velocity=False,
             normalize=False,
         )
         _plot_baseflow_data(sweep_dir / "baseflow_quantities.csv", ext=ext)

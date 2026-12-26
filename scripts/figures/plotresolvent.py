@@ -18,7 +18,12 @@ import numpy as np
 import pandas as pd
 
 from config import load_cylinder_flow_config
-from fem.plot import as_real, linear_triangulation, linearize_mixed_function
+from fem.plot import (
+    as_real,
+    filled_contours,
+    linear_triangulation,
+    linearize_mixed_function,
+)
 from fem.spaces import define_spaces
 from fem.utils import iPETScVector
 from lib.loggingutils import setup_logging
@@ -43,7 +48,7 @@ def _plot_gains(gains: pd.DataFrame, ext: str) -> None:
     columns = [column for column in gains.columns if column.startswith("sigma_")]
     strouhal = gains["omega"] / math.tau
 
-    fig, ax = plt.subplots(figsize=(_GR * 4, 4), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(_GR * 3, 3), constrained_layout=True)
     for k, column in enumerate(columns):
         ax.semilogy(
             strouhal,
@@ -58,7 +63,7 @@ def _plot_gains(gains: pd.DataFrame, ext: str) -> None:
     ax.set_ylabel(r"$\sigma$ (-)")
     style_axis(ax)
     if len(columns) > 1:
-        ax.legend(frameon=False)
+        ax.legend(frameon=False, fontsize=8)
 
     fig.savefig(_OUTPUT_DIR / f"resolvent_gains.{ext}", bbox_inches="tight", dpi=330)
     plt.close(fig)
@@ -101,7 +106,7 @@ def _plot_modes(forcing: dfem.Function, response: dfem.Function, ext: str) -> No
         velocity, _ = linearize_mixed_function(mode)
         tri, _ = linear_triangulation(velocity.function_space)
         ux = as_real(velocity.x.array.reshape((-1, 2))[:, 0])
-        tpc = ax.tricontourf(tri, ux / np.max(np.abs(ux)), levels=32, cmap="binary")
+        tpc = filled_contours(ax, tri, ux / np.max(np.abs(ux)), signed=True)
         ax.set_ylabel(r"$y$ (-)")
         ax.set_xlim(xmin, xmax)
         ax.set_ylim(ymin, ymax)

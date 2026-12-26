@@ -36,6 +36,7 @@ def add_colorbar(
     cax = make_axes_locatable(ax).append_axes("right", size="3%", pad=0.2)
     cbar = fig.colorbar(mappable, cax=cax, spacing="proportional")
     cbar.set_label(label, fontsize=9)
+    cbar.solids.set_edgecolor("face")
     cbar.locator = MaxNLocator(nbins=3)
     cbar.formatter = ScalarFormatter(useMathText=True)
     cbar.update_ticks()

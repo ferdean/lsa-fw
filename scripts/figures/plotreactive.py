@@ -38,7 +38,7 @@ def plot_explosion_limit(sweep: pd.DataFrame | None) -> None:
     fk = np.linspace(0.0, FK_CRITICAL * (1 - 1e-9), 200)
     sigma = [thermal_spectrum(f, num=1)[0].real for f in fk]
 
-    fig, ax = plt.subplots(figsize=(_GR * 4, 4), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(_GR * 3, 3), constrained_layout=True)
     ax.plot(fk, sigma, color="k", linewidth=1.2, label="1D reference")
     if sweep is not None:
         ax.plot(
@@ -48,7 +48,7 @@ def plot_explosion_limit(sweep: pd.DataFrame | None) -> None:
     ax.set_xlabel(r"$\delta$ (-)")
     ax.set_ylabel(r"$\mathrm{Re}(\lambda_1)$ (-)")
     style_axis(ax)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, fontsize=8)
     _save(fig, "reactive_explosion_limit")
 
 
@@ -57,7 +57,7 @@ def plot_neutral_curves(
 ) -> None:
     """Critical Rayleigh number against fk, reference modes n = 1, 2 and LSA-FW runs."""
     fk = np.linspace(0.05, 0.86, 30)
-    fig, ax = plt.subplots(figsize=(_GR * 4, 4), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(_GR * 3, 3), constrained_layout=True)
     for n, style in ((1, "-"), (2, "--")):
         ra = [
             critical_rayleigh(f, n * math.pi / width, stress_free=stress_free)
@@ -79,7 +79,7 @@ def plot_neutral_curves(
     ax.set_xlabel(r"$\delta$ (-)")
     ax.set_ylabel(r"$\mathrm{Ra}_c$ (-)")
     style_axis(ax)
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, fontsize=8)
     _save(fig, "reactive_neutral_curves")
 
 

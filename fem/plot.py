@@ -8,12 +8,13 @@ from pathlib import Path
 from typing import assert_never, Final
 
 import matplotlib.pyplot as plt
+from matplotlib.contour import ContourSet
 from matplotlib.ticker import MaxNLocator, ScalarFormatter
 import numpy as np
 import pyvista
 from dolfinx.plot import vtk_mesh
 from dolfinx import fem as dfem
-from matplotlib.tri import Triangulation
+from matplotlib.tri import TriContourSet, Triangulation
 from mpi4py import MPI
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 from scipy.interpolate import griddata
@@ -44,6 +45,11 @@ plt.rcParams.update(
 )
 
 _DEFAULT_FIGSIZE: Final[tuple[float, float]] = (6, 3)
+_SIGNED_CMAP: Final[str] = "RdBu_r"
+_MAGNITUDE_CMAP: Final[str] = "turbo"
+_SIGNED_BANDS: Final[int] = 33
+_MAGNITUDE_BANDS: Final[int] = 32
+_BODY_COLOR: Final[str] = "0.6"
 
 
 def as_real(a: np.ndarray, *, part: str = "real") -> np.ndarray:
@@ -51,6 +57,35 @@ def as_real(a: np.ndarray, *, part: str = "real") -> np.ndarray:
     if np.iscomplexobj(a):
         return a.real if part == "real" else a.imag
     return np.asarray(a, dtype=np.float64)
+
+
+def seal_contours(contours: ContourSet) -> None:
+    """Draw the band edges in the band colour, which hides the white seams that PDF viewers show between bands."""
+    contours.set_edgecolor("face")
+    contours.set_linewidth(0.2)
+
+
+def filled_contours(
+    ax: plt.Axes, tri: Triangulation, values: np.ndarray, *, signed: bool
+) -> TriContourSet:
+    """Draw a scalar field in colour.
+
+    Signed fields (modes, pressure) use a blue-white-red map symmetric about zero, with zero inside the white band.
+    Other fields (base flow velocity, wavemaker) use a blue-to-red rainbow map over their own range.
+    Solid bodies, which the mesh leaves out, appear in grey.
+    """
+    if signed:
+        bound = float(np.max(np.abs(values))) or 1.0
+        levels = np.linspace(-bound, bound, _SIGNED_BANDS + 1)
+    else:
+        lower, upper = float(np.min(values)), float(np.max(values))
+        levels = np.linspace(lower, upper, _MAGNITUDE_BANDS + 1)
+    contours = ax.tricontourf(
+        tri, values, levels=levels, cmap=_SIGNED_CMAP if signed else _MAGNITUDE_CMAP
+    )
+    seal_contours(contours)
+    ax.set_facecolor(_BODY_COLOR)
+    return contours
 
 
 def spy(
@@ -138,14 +173,17 @@ def plot_mixed_function(
     fig_size: tuple[float, float] = _DEFAULT_FIGSIZE,
     scale: float = 1.0,
     streamline_density: float = 1.0,
-    cmap: str = "binary",
+    signed_velocity: bool = True,
     normalize: bool = True,
 ) -> None:
-    """Plot a function defined in a mixed velocity-pressure space."""
+    """Plot a function defined in a mixed velocity-pressure space.
+
+    Set `signed_velocity` to False for a base flow, whose streamwise velocity is mostly of one sign.
+    """
     match mode:
         case PlotMode.INTERACTIVE:
             _plot_mixed_function_pyvista(
-                mixed_function, title=title, scale=scale, domain=domain, cmap=cmap
+                mixed_function, title=title, scale=scale, domain=domain
             )
         case PlotMode.STATIC:
             if output_path is None:
@@ -156,6 +194,7 @@ def plot_mixed_function(
                 domain=domain,
                 fig_size=fig_size,
                 streamline_density=streamline_density,
+                signed_velocity=signed_velocity,
                 normalize=normalize,
             )
         case _:
@@ -167,7 +206,6 @@ def _plot_mixed_function_pyvista(
     title: str | None = None,
     scale: float = 1.0,
     domain: tuple[tuple[float, float], tuple[float, float]] | None = None,
-    cmap: str = "RdBu_r",
 ) -> None:
     comm = mixed_function.function_space.mesh.comm
 
@@ -228,7 +266,7 @@ def _plot_mixed_function_pyvista(
         show_edges=False,
         show_scalar_bar=True,
         clim=[-ux_max, ux_max],
-        cmap=cmap,
+        cmap=_SIGNED_CMAP,
     )
     plotter_u.add_mesh(glyphs)
     plotter_u.view_xy()  # type: ignore[call-arg]
@@ -255,7 +293,7 @@ def _plot_mixed_function_pyvista(
         grid_p,
         scalars="pressure",
         show_edges=False,
-        cmap=cmap,  # type: ignore[arg-type]
+        cmap=_SIGNED_CMAP,  # type: ignore[arg-type]
         clim=[-np.abs(p_all).max(), np.abs(p_all).max()],
     )
     plotter_p.view_xy()  # type: ignore[call-arg]
@@ -313,6 +351,7 @@ def _plot_mixed_function_matplotlib(
     domain: tuple[tuple[float, float], tuple[float, float]] | None = None,
     fig_size: tuple[float, float] = _DEFAULT_FIGSIZE,
     streamline_density: float | int = 0,
+    signed_velocity: bool = True,
     normalize: bool = True,
 ) -> None:
     mesh = mixed_function.function_space.mesh
@@ -345,7 +384,7 @@ def _plot_mixed_function_matplotlib(
     )
     ax0, ax1 = axs
 
-    tpc_u = ax0.tricontourf(tri, ux_vals, levels=32, cmap="binary")
+    tpc_u = filled_contours(ax0, tri, ux_vals, signed=signed_velocity)
     ax0.set_ylabel(r"$y$ (-)")
     ax0.set_xlim(xmin, xmax)
     ax0.set_ylim(ymin, ymax)
@@ -377,7 +416,7 @@ def _plot_mixed_function_matplotlib(
                 "Skipping streamlines (scipy.interpolate failed).",
             )
 
-    tpc_p = ax1.tricontourf(tri, p_vals, levels=32, cmap="binary")
+    tpc_p = filled_contours(ax1, tri, p_vals, signed=True)
     ax1.tricontour(tri, p_vals, levels=8, colors="k", linewidths=0.3)
     ax1.set_xlabel(r"$x$ (-)")
     ax1.set_ylabel(r"$y$ (-)")
@@ -395,6 +434,7 @@ def _plot_mixed_function_matplotlib(
         cax = divider.append_axes("right", size="3%", pad=0.2)
         cbar = fig.colorbar(tpc, cax=cax, spacing="proportional")
         cbar.set_label(label, fontsize=9)
+        cbar.solids.set_edgecolor("face")
 
         # Fewer, clean ticks
         cbar.locator = MaxNLocator(nbins=3)

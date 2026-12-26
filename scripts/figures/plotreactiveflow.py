@@ -19,6 +19,7 @@ import numpy as np
 from mpi4py import MPI
 from scipy.integrate import cumulative_simpson  # type: ignore[import-untyped]
 
+from fem.plot import seal_contours
 from lib.loggingutils import setup_logging
 from reactive.bcs import WallSlip
 from reactive.cavity import (
@@ -172,7 +173,7 @@ def plot_flow(conduction: FlowField, convection: FlowField, cmap: str) -> plt.Fi
     theta_max = max(conduction.theta.max(), convection.theta.max())
     levels = np.linspace(0.0, theta_max * (1 + 1e-9), 33)
     fig, axs = plt.subplots(
-        1, 2, figsize=(6.5, 3), constrained_layout=True, sharey=True
+        1, 2, figsize=(5.8, 2.75), constrained_layout=True, sharey=True
     )
     for ax, field, title in zip(
         axs, (conduction, convection), ("Conduction", "Convection")
@@ -184,6 +185,7 @@ def plot_flow(conduction: FlowField, convection: FlowField, cmap: str) -> plt.Fi
             levels=levels,
             cmap=cmap,
         )
+        seal_contours(mappable)
         ax.set_aspect("equal")
         ax.set_title(title)
         ax.set_xlabel(r"$x$ (-)")
